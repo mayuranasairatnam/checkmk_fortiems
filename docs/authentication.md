@@ -1,8 +1,6 @@
 # Authentication and API access
 
-[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md) · [Development](development.md)
-
-See the [authentication comparison](../README.md#authentication-methods) for supported services.
+[← README](../README.md) · [Installation](installation.md) · [Monitoring](monitoring.md) · [Development](development.md)
 
 ## Required account and permissions
 
@@ -11,7 +9,7 @@ all required API endpoints. Shared EMS additionally requires permission to list
 sites and switch to each monitored tenant. Restricted API access is reported as
 an error. Verify permissions for the EMS version and deployment in use.
 
-### On-Prem login and session lifecycle
+## Authentication methods
 
 Configure the account's username and password in the **FortiClient EMS**
 rule. The required **Authentication method** field selects the login endpoint:
@@ -20,6 +18,13 @@ rule. The required **Authentication method** field selects the login endpoint:
 | --- | --- |
 | RADIUS login (default) | `POST /api/v1/auth/radius` |
 | Local login | `POST /api/v1/auth/signin` |
+
+Cloud uses the FortiCloud account email and Access Key. See the [authentication comparison](../README.md#authentication-methods) for supported services.
+
+## Connection and authentication
+
+On-Prem connects to the EMS host over HTTPS (default port 443). Cloud uses
+the fixed FortiCloud gateway. The default request timeout is 30 seconds.
 
 In Dedicated mode, both methods send the following body (placeholder credentials):
 
@@ -56,15 +61,11 @@ services without data become UNKNOWN. The local HTTP session is always closed
 in `finally`. On-Prem server-side logout is not implemented because no logout
 endpoint was provided; EMS controls that session timeout. Cloud logout is explicit.
 
-### FortiCloud EMS authentication
-
 Configure your **account email** and **Access Key** in the Checkmk **FortiClient
 EMS** Cloud rule. The plugin performs login, API requests and logout
 automatically using the following workflow.
 
-#### 1. Log in
-
-Send `POST` to:
+To log in, send `POST` to:
 
 ```text
 https://forticlient.forticloud.com/fct/api/public/v1/ems_api_cloud/login/
@@ -88,18 +89,16 @@ A successful response provides the session ID:
 }
 ```
 
-#### 2. Call the EMS API
-
-Append the EMS API path to the gateway URL:
+To call the EMS API, append the EMS API path to the gateway URL:
 
 ```text
 https://forticlient.forticloud.com/fct/api/public/v1/ems_api<EMS_API_PATH>
 ```
 
-For example, `/api/v1/system/serial_number` becomes:
+For example, `/api/v1/license/get` becomes:
 
 ```text
-https://forticlient.forticloud.com/fct/api/public/v1/ems_api/api/v1/system/serial_number
+https://forticlient.forticloud.com/fct/api/public/v1/ems_api/api/v1/license/get
 ```
 
 Use the method and parameters required by the EMS endpoint. Include these
@@ -110,9 +109,7 @@ Authorization: <session-id>
 Ems-Api-Header-Content-Type: application/json
 ```
 
-#### 3. Log out
-
-Send `POST` to:
+To log out, send `POST` to:
 
 ```text
 https://forticlient.forticloud.com/fct/api/public/v1/ems_api_cloud/logout/
@@ -156,7 +153,7 @@ The subsequent Checkmk run confirmed successful collection and the expected
 license, system, endpoint, IDP and webfilter services. Offline regression tests
 cover these response shapes and error paths.
 
-### API endpoints
+## API endpoints
 
 The paths below are relative to EMS. Cloud sends supported paths through the
 `/fct/api/public/v1/ems_api` gateway prefix. Cloud login/logout use the separate
@@ -198,8 +195,15 @@ invalid individual measurements produce UNKNOWN in the affected checks.
 - TLS verification is enabled by default and can be explicitly disabled.
 - Redirects are not followed. Environment proxies are ignored.
 
+## Troubleshooting
+
+For login failures, check the deployment type and the selected login method.
+For Shared deployments, verify the exact site names and account access to each
+site. If collection times out, compare the data source limit with the number
+of sequential requests.
+
 Reads and site switches retry transient connection failures, timeouts and HTTP
-429/502/503/504 at most three times, with waits of 0.5 and 1 second. Login POSTs,
+429/502/503/504 up to twice (three attempts total), with waits of 0.5 and 1 second. Login POSTs,
 TLS errors and HTTP 401/403 are not retried.
 
 The timeout applies per request. An On-Prem Dedicated run makes **10 + P requests**,

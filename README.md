@@ -6,11 +6,15 @@
 
 ---
 
-Author: **Mayuran Asairatnam** · Package: **check_fortiems**
+Author: **Mayuran Asairatnam** · Package: **check_fortiems** · Version: **1.0.1**
 
 Monitor FortiClient EMS through a native Checkmk special agent; no agent is
 required on EMS. On-Prem supports RADIUS or Local login in Dedicated and Shared
 mode. Cloud uses a FortiCloud account email and Access Key.
+
+## Monitoring scope
+
+Monitor endpoint versions, license usage, identity providers and webfilter synchronization. On-Prem deployments also report certificate expiry. Shared deployments support multiple customer sites.
 
 ## Authentication methods
 
@@ -54,11 +58,15 @@ See [installation](docs/installation.md) for the exact fields and defaults,
 [authentication](docs/authentication.md) for account permissions, and
 [monitoring](docs/monitoring.md) for services and thresholds.
 
+## Compatibility and validation
+
+The MKP declares compatibility with Checkmk **2.4 and 2.5**. Available services depend on the EMS deployment and account permissions. For Shared deployments, verify that each selected site returns its own data.
+
 ## Tested environments
 
 | Component | Tested versions |
 | --- | --- |
-| FortiClient EMS On-Prem — Dedicated and Shared | 7.4.7, 7.4.8 |
+| FortiClient EMS On-Prem — Dedicated and Shared | 7.4.7, 7.4.8, 7.4.9 |
 | FortiClient EMS Cloud | 7.4.7 |
 | Checkmk | 2.4, 2.5 |
 
@@ -73,10 +81,12 @@ See [installation](docs/installation.md) for the exact fields and defaults,
 
 ## Contributing and license
 
-This project is independently developed and maintained. It is not affiliated with, sponsored by, or endorsed by Fortinet.
+This project is independently developed and maintained. It is not affiliated with, sponsored by, or endorsed by the vendors of the products it integrates with.
 
 See the [Contributing Guidelines](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md).
-Licensed under [GPL-2.0-or-later](LICENSE). Copyright (C) 2026 Mayuran Asairatnam.
-Provided without warranty; monitored EMS licenses are separate from this software license.
 
-Icons: [GitHub Octicons](https://github.com/primer/octicons), licensed under [MIT](docs/assets/octicons/LICENSE).
+Licensed under [GPL-2.0-or-later](LICENSE). Copyright (C) 2026 Mayuran Asairatnam.
+The MKP includes the license text. Device and service subscriptions are separate.
+This software is provided without warranty.
+
+[GitHub Octicons](https://github.com/primer/octicons) are licensed under [MIT](docs/assets/octicons/LICENSE).

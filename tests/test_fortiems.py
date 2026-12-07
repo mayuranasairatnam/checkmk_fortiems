@@ -1,8 +1,14 @@
 """
-Offline regression tests for RADIUS transport, tenant isolation and monitoring.
+Offline regression tests for FortiClient EMS On-Prem and Cloud monitoring.
 
 Checkmk API doubles validate the plugin contracts used here. A real Checkmk
 installation and an EMS appliance are still required for deployment validation.
+
+Input:
+    The plug-in sources and simulated dependencies used by the test cases.
+
+Output:
+    Offline test cases available to unittest discovery and direct execution.
 """
 import copy
 from datetime import datetime, timedelta, timezone
@@ -13,40 +19,59 @@ import io
 import json
 from pathlib import Path
 import sys
-import tarfile
 import types
 import unittest
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
-FAMILY = ROOT / 'cmk_addons_plugins/fortiems'
+FAMILY = ROOT / 'cmk_addons_plugins' / 'fortiems'
+AGENT = FAMILY / 'libexec' / 'agent_fortiems'
+sys.path.insert(0, str(ROOT))
 
 
 def load(name, path):
     """
-    Load a Python module, including the extensionless special agent.
+    Load a Python module or extensionless special agent from its source path.
 
     Input:
-        name: Module name used by the source loader.
-        path: Path to the Python source file.
+        A module name and path to a Python source file or agent executable.
 
     Output:
-        Loaded module object.
-
+        The loaded module.
     """
     loader = importlib.machinery.SourceFileLoader(name, str(path))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
 
 
 class State(Enum):
+    """
+    Provide Checkmk state values for offline checks.
+
+    Input:
+        The Checkmk state names used by offline checks.
+
+    Output:
+        State constants for assertions on service results.
+    """
     OK, WARN, CRIT, UNKNOWN = range(4)
 
 
 class Record:
+    """
+    Represent Checkmk objects using their constructor arguments.
+
+    Input:
+        Constructor arguments from the code under test.
+
+    Output:
+        A Record test double for offline assertions.
+    """
     def __init__(self, **kwargs):
         """
         Store supplied attributes on an offline Checkmk API record.
@@ -57,7 +82,6 @@ class Record:
 
         Output:
             None. Initializes the instance attributes.
-
         """
         self.__dict__.update(kwargs)
 
@@ -65,6 +89,12 @@ class Record:
 class Result(Record):
     """
     Enforce Checkmk's nonempty result-text contract, including details.
+
+    Input:
+        Constructor arguments from the code under test.
+
+    Output:
+        A Result test double for offline assertions.
     """
     def __init__(self, *, state, summary, details=None):
         """
@@ -78,7 +108,6 @@ class Result(Record):
 
         Output:
             None. Initializes the instance attributes.
-
         """
         for name, value in (('summary', summary), ('details', details)):
             if value is None and name == 'details':
@@ -93,6 +122,15 @@ class Result(Record):
 
 
 class Metric(Record):
+    """
+    Capture metric names and values emitted by checks.
+
+    Input:
+        Constructor arguments from the code under test.
+
+    Output:
+        A Metric test double for offline assertions.
+    """
     def __init__(self, name, value, **kwargs):
         """
         Create an offline Checkmk metric record containing a name and value.
@@ -105,7 +143,6 @@ class Metric(Record):
 
         Output:
             None. Initializes the instance attributes.
-
         """
         super().__init__(name=name, value=value, **kwargs)
 
@@ -125,7 +162,6 @@ def levels(value, *, levels_upper=None, levels_lower=None, metric_name=None, lab
 
     Output:
         Iterator yielding a state record and, when requested, a metric.
-
     """
     state = State.OK
     for setting, lower in ((levels_upper, False), (levels_lower, True)):
@@ -151,7 +187,6 @@ def install_doubles():
 
     Output:
         None. Subsequent imports resolve to the registered API doubles.
-
     """
     module = types.ModuleType('cmk.agent_based.v2')
     for name, value in {'AgentSection': Record, 'CheckPlugin': Record, 'Metric': Metric,
@@ -166,7 +201,7 @@ def install_doubles():
 
 
 install_doubles()
-agent = load('ems_agent', FAMILY / 'libexec/agent_fortiems')
+agent = load('ems_agent', AGENT)
 checks = importlib.import_module('cmk_addons.plugins.fortiems.agent_based.fortiems')
 FEATURE_NAMES = ('api', 'system', 'license', 'certificates', 'endpoints', 'idp', 'webfilter')
 FEATURES = [importlib.import_module('cmk_addons.plugins.fortiems.agent_based.fortiems_' + name)
@@ -183,7 +218,6 @@ def fixture():
 
     Output:
         Dictionary of synthetic responses indexed by endpoint category.
-
     """
     future = (datetime.now(timezone.utc) + timedelta(days=100)).date().isoformat()
     return {
@@ -215,13 +249,21 @@ def section(data=None, shared=False):
 
     Output:
         Section dictionary containing schema, errors and tenant data.
-
     """
     return {'schema': 1, 'shared': shared, 'errors': [],
             'tenants': {'customer-123': {'errors': [], 'data': fixture() if data is None else data}}}
 
 
 class TransportTests(unittest.TestCase):
+    """
+    Verify login, session handling and HTTP error handling.
+
+    Input:
+        The test method selected by the unittest runner.
+
+    Output:
+        A TransportTests instance for the selected test.
+    """
     def setUp(self):
         """
         Prepare an isolated client and mocked transport for each test.
@@ -231,7 +273,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Registers cleanup callbacks and initializes the test fixtures.
-
         """
         self.sleep = patch.object(agent.time, 'sleep').start()
         self.addCleanup(patch.stopall)
@@ -249,7 +290,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Releases the session resources.
-
         """
         self.client.session.close()
 
@@ -262,7 +302,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for host, port, origin in (
                 ('ems.example.test', 443, 'https://ems.example.test'),
@@ -293,7 +332,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'first-token')
         self.client.login('monitoring', 'secret', 'site-a')
@@ -321,7 +359,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for method, endpoint, prelogin_cookie in (('radius', 'radius', False),
                                                    ('local', 'signin', True),
@@ -343,7 +380,6 @@ class TransportTests(unittest.TestCase):
 
                     Output:
                         Mock HTTP response; assertions validate the expected request contract.
-
                     """
                     path = url.removeprefix(self.client.base_url)
                     headers = kwargs['headers']
@@ -406,7 +442,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for method in ('radius', 'local'):
             with self.subTest(method=method), self.assertRaisesRegex(agent.APIError, 'csrftoken'):
@@ -421,7 +456,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         self.response.json.return_value = {'data': [{'name': 'global'}, {'name': 'default'}]}
@@ -436,7 +470,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         data = fixture()
@@ -452,7 +485,6 @@ class TransportTests(unittest.TestCase):
 
             Output:
                 Mock HTTP response; assertions validate the expected request contract.
-
             """
             path = url.removeprefix(self.client.base_url)
             response = Mock(status_code=200)
@@ -482,7 +514,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         for body in ({}, {'result': {}}, {'result': {'retval': 0}},
@@ -505,7 +536,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         for data, received in ((None, 'NoneType'), ({}, 'dict')):
@@ -525,7 +555,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for site in ('Example', None):
             with self.subTest(site=site):
@@ -542,7 +571,6 @@ class TransportTests(unittest.TestCase):
 
                     Output:
                         Mock HTTP response; assertions validate the expected request contract.
-
                     """
                     if method == 'POST':
                         self.assertTrue(url.endswith('/auth/signin'))
@@ -568,7 +596,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'local-token')
         self.client.login('monitoring', 'secret', 'customer-site', auth_method='local')
@@ -590,7 +617,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for method, path in (('radius', 'radius'), ('local', 'signin')):
             self.client.session.cookies.clear()
@@ -607,7 +633,6 @@ class TransportTests(unittest.TestCase):
 
                 Output:
                     Mock HTTP response; assertions validate the expected request contract.
-
                 """
                 if verb == 'GET':
                     self.client.session.cookies.set('csrftoken', 'prelogin-token')
@@ -630,7 +655,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         def request(verb, url, **kwargs):
             """
@@ -643,7 +667,6 @@ class TransportTests(unittest.TestCase):
 
             Output:
                 Mock HTTP response; assertions validate the expected request contract.
-
             """
             if verb == 'GET' and url.endswith('/'):
                 self.client.session.cookies.set('csrftoken', 'prelogin-token')
@@ -674,7 +697,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for error in (requests.exceptions.Timeout('private'), requests.exceptions.SSLError('private')):
             with self.subTest(error=type(error).__name__):
@@ -698,7 +720,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         unavailable = Mock(status_code=503)
@@ -717,7 +738,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         for status, attempts in ((503, 3), (429, 3), (401, 1), (403, 1), (404, 1)):
@@ -737,7 +757,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.response.status_code = 503
         with self.assertRaises(agent.APIError):
@@ -753,7 +772,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         self.response.json.return_value = {'result': {'retval': 0, 'message': 'private'}, 'data': {}}
@@ -771,7 +789,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = agent.Client('ems.example.test')
         def request(method, url, **kwargs):
@@ -785,7 +802,6 @@ class TransportTests(unittest.TestCase):
 
             Output:
                 Mock HTTP response; assertions validate the expected request contract.
-
             """
             response = Mock(status_code=200)
             if url.endswith('/auth/radius'):
@@ -813,7 +829,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         with self.assertRaisesRegex(agent.APIError, 'Unsupported authentication'):
             self.client.login('user', 'secret', auth_method='unsupported')
@@ -828,7 +843,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         for status, body in [(403, {'secret': 'password'}), (302, {}), (200, {'success': False}),
@@ -850,7 +864,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'secret-token')
         for status in (401, 403):
@@ -872,7 +885,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         self.response.json.side_effect = ValueError('sensitive response')
@@ -894,7 +906,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.client.session.cookies.set('csrftoken', 'token')
         self.response.json.return_value = {'data': [{'name': name} for name in ('global', 'default', 'Example', 'example', 'Company', 'test-123')]}
@@ -903,6 +914,46 @@ class TransportTests(unittest.TestCase):
 
 
 class CollectionTests(unittest.TestCase):
+    """
+    Check the data collected for each deployment and tenant.
+
+    Input:
+        The test method selected by the unittest runner.
+
+    Output:
+        A CollectionTests instance for the selected test.
+    """
+    def test_onprem_license_capacity_fallback(self):
+        """
+        Verify On-Prem license capacity prefers vdom_seats and falls back to seats.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        license_data = fixture()['license']
+        license_data['seats'] = {'ztna': 0, 'epp': 3, 'sase': 0}
+        license_data['used'] = {'ztna': 0, 'epp': 0, 'sase': 0}
+        client = Mock()
+        client.get.return_value = license_data
+
+        record = {'data': {}, 'errors': []}
+        agent.collect_record(client, record, ('license',))
+        self.assertEqual(record['data']['license']['vdom_seats'], license_data['vdom_seats'])
+
+        del license_data['vdom_seats']
+        record = {'data': {}, 'errors': []}
+        agent.collect_record(client, record, ('license',))
+        self.assertEqual(record['data']['license']['vdom_seats'], license_data['seats'])
+        value = section({'license': record['data']['license']})
+        plugin = checks.check_plugin_fortiems_license
+        item = next(iter(plugin.discovery_function(value))).item
+        output = list(plugin.check_function(item, plugin.check_default_parameters, value))
+        self.assertTrue(any(getattr(entry, 'name', None) == 'ems_license_max' and entry.value == 3 for entry in output))
+        self.assertFalse(any(getattr(entry, 'state', None) == State.UNKNOWN for entry in output))
+
     def client(self):
         """
         Create a mocked EMS client backed by the standard response fixtures.
@@ -912,7 +963,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             Mock client exposing fixture queries and two discoverable sites.
-
         """
         client = Mock()
         responses = fixture()
@@ -927,7 +977,6 @@ class CollectionTests(unittest.TestCase):
 
             Output:
                 Synthetic endpoint data; configured failure paths raise APIError.
-
             """
             return responses['consts'] if '/consts/' in path else paths[path]
         client.get.side_effect = get
@@ -943,7 +992,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         result = agent.collect(client, 'user', 'secret')
@@ -963,7 +1011,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for shared in (False, True):
             with self.subTest(shared=shared):
@@ -982,7 +1029,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for selected, expected in (((), {'a', 'b'}), (['b'], {'b'})):
             with self.subTest(selected=selected):
@@ -1022,7 +1068,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         active = [None]
@@ -1038,7 +1083,6 @@ class CollectionTests(unittest.TestCase):
 
             Output:
                 Synthetic endpoint data; configured failure paths raise APIError.
-
             """
             if path == '/api/v1/settings/server/get':
                 return {'auto_upgrade_enabled': True,
@@ -1065,7 +1109,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         client.tenants.return_value = ['customerb']
@@ -1090,7 +1133,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         def switch(name):
@@ -1102,7 +1144,6 @@ class CollectionTests(unittest.TestCase):
 
             Output:
                 None for an allowed switch; raises APIError for the rejected site.
-
             """
             if name == 'global':
                 raise agent.APIError('global permission denied')
@@ -1124,7 +1165,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         def switch(name):
@@ -1136,7 +1176,6 @@ class CollectionTests(unittest.TestCase):
 
             Output:
                 None for an allowed switch; raises APIError for the rejected site.
-
             """
             if name == 'a':
                 raise agent.APIError('switch denied')
@@ -1156,7 +1195,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for method in ('local', 'radius'):
             with self.subTest(method=method):
@@ -1179,7 +1217,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         client.tenants.side_effect = agent.APIError('Discovery denied')
@@ -1198,7 +1235,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         result = agent.collect(client, 'user', 'secret', shared=True, selected=['b', 'missing'])
@@ -1215,7 +1251,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for method in ('local', 'radius'):
             with self.subTest(method=method):
@@ -1237,7 +1272,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         client.tenants.return_value = ['example']
@@ -1257,7 +1291,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         original = client.get.side_effect
@@ -1277,7 +1310,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         data['settings']['smtp_password'] = 'secret'
@@ -1296,7 +1328,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = self.client()
         original = client.get.side_effect
@@ -1310,7 +1341,6 @@ class CollectionTests(unittest.TestCase):
 
             Output:
                 Synthetic endpoint data; configured failure paths raise APIError.
-
             """
             if path.endswith('/webfilter/index'):
                 return {'local': [{'id': 1, 'name': 'Standard'}], 'chrome': [{'id': '1'}],
@@ -1342,7 +1372,6 @@ class CollectionTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for index in ({}, {'local': None}, {'chrome': [None]}, {'local': [{'id': '../x'}]}):
             with self.subTest(index=index), self.assertRaises(agent.APIError):
@@ -1351,6 +1380,15 @@ class CollectionTests(unittest.TestCase):
 
 
 class CheckTests(unittest.TestCase):
+    """
+    Verify discovery, service states and metrics from parsed EMS data.
+
+    Input:
+        The test method selected by the unittest runner.
+
+    Output:
+        A CheckTests instance for the selected test.
+    """
     def run_check(self, kind, data=None, params=None, shared=False, index=0):
         """
         Discover a service and execute its check against synthetic EMS data.
@@ -1365,7 +1403,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             List of result and metric records emitted by the check.
-
         """
         value = section(data, shared)
         plugin = getattr(checks, 'check_plugin_fortiems_' + kind)
@@ -1382,7 +1419,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             List of state values in emission order.
-
         """
         return [entry.state for entry in output if hasattr(entry, 'state')]
 
@@ -1396,7 +1432,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             Dictionary mapping metric names to measured values.
-
         """
         return {entry.name: entry.value for entry in output if isinstance(entry, Metric)}
 
@@ -1409,7 +1444,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for shared in (False, True):
             with self.subTest(shared=shared):
@@ -1421,6 +1455,12 @@ class CheckTests(unittest.TestCase):
     def test_single_license_service_selects_each_product_and_switches(self):
         """
         Select EPP, SASE or ZTNA per tenant under the same service identity.
+
+        Input:
+            Tenant data for EPP, SASE and ZTNA licenses.
+
+        Output:
+            The service identity stays stable as the active product changes.
         """
         plugin = checks.check_plugin_fortiems_license
         for shared in (False, True):
@@ -1451,6 +1491,12 @@ class CheckTests(unittest.TestCase):
     def test_multiple_license_products_are_unknown_without_mixed_metrics(self):
         """
         Do not silently select one product when EMS reports multiple active types.
+
+        Input:
+            More than one active license product.
+
+        Output:
+            The service reports UNKNOWN without combining product metrics.
         """
         data = fixture()
         data['license']['vdom_seats']['epp'] = 6
@@ -1468,7 +1514,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         output = self.run_check('license')
         self.assertIn(State.WARN, self.states(output))
@@ -1488,7 +1533,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for assigned, used in ((2, 0), (0, 0), (2, 1)):
             with self.subTest(assigned=assigned, used=used):
@@ -1511,7 +1555,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         del data['license']
@@ -1528,7 +1571,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         data['license']['vdom_seats']['ztna'] = 0
@@ -1548,7 +1590,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         old = (datetime.now(timezone.utc) - timedelta(days=3)).date().isoformat()
@@ -1571,7 +1612,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         past = (datetime.now(timezone.utc) - timedelta(days=2)).date().isoformat()
@@ -1591,7 +1631,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.assertEqual(set(self.states(self.run_check('system'))), {State.OK})
         self.assertEqual([entry.summary for entry in self.run_check('system')], ['EMS-01'])
@@ -1612,7 +1651,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         value = section()
         plugin = checks.check_plugin_fortiems_system
@@ -1640,7 +1678,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         data['settings']['scheduled_backup_password'] = 'secret'
@@ -1669,7 +1706,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.assertEqual(self.states(self.run_check('system', index=3)), [State.WARN])
         # Previously saved rules lack enabled_state and must use the new default.
@@ -1693,7 +1729,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         self.assertEqual(self.metrics(self.run_check('endpoints'))['ems_endpoints'], 20)
         self.assertEqual(self.metrics(self.run_check('endpoints', index=1))['ems_endpoints'], 0)
@@ -1710,6 +1745,12 @@ class CheckTests(unittest.TestCase):
     def test_versions_are_summarized_in_os_services(self):
         """
         Show dynamic version counts in each OS summary and graph only totals.
+
+        Input:
+            Endpoint counts grouped by OS and version.
+
+        Output:
+            Summaries include version counts and graphs use OS totals.
         """
         for shared in (False, True):
             with self.subTest(shared=shared):
@@ -1745,6 +1786,12 @@ class CheckTests(unittest.TestCase):
     def test_version_counts_in_windows_summary_preserve_labels(self):
         """
         Keep distinct API version labels in the summary without version metrics.
+
+        Input:
+            Windows endpoint data with distinct version labels.
+
+        Output:
+            The summary retains the labels without adding per-version metrics.
         """
         labels = ['7.4.8.1977', '7_4_8_1977', 'Unknown', 'unknown', '7.4.8-beta',
                   '7.4.8 beta', 'ä', 'encoded_c3a4', '07.4.8.1977']
@@ -1775,7 +1822,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         output = self.run_check('idp')
         self.assertEqual(set(self.states(output)), {State.OK})
@@ -1801,7 +1847,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         entry = data['idps'][0]
@@ -1836,7 +1881,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         first = data['idps'][0]
@@ -1857,7 +1901,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         data['idps'] = []
@@ -1880,7 +1923,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         value = section(shared=True)
         record = value['tenants'].pop('customer-123')
@@ -1914,7 +1956,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for shared in (False, True):
             with self.subTest(shared=shared):
@@ -1942,7 +1983,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         data['webfilter_profiles'] = [
@@ -1962,7 +2002,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         data['webfilter_profiles'] = []
@@ -1989,7 +2028,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         firewall = {'fp_name': 'Test-FW', 'task': {'enabled': True, 'last_error': '',
@@ -2015,7 +2053,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for hours, expected in ((0, State.OK), (25, State.WARN), (49, State.CRIT)):
             with self.subTest(hours=hours):
@@ -2045,7 +2082,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         data['webfilter_profiles'] = []
@@ -2071,7 +2107,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         data = fixture()
         data['webfilter_profiles'] = []
@@ -2085,7 +2120,6 @@ class CheckTests(unittest.TestCase):
 
             Output:
                 Firewall dictionary containing an enabled synchronization task.
-
             """
             return {'fp_name': name, 'task': {'enabled': True, 'last_error': '',
                     'last_successful_run_time': (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()}}
@@ -2105,7 +2139,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         value = section(shared=True)
         value['tenants']['second-company'] = copy.deepcopy(value['tenants']['customer-123'])
@@ -2127,7 +2160,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         for raw in ('null', '{}', '{bad', '{"schema":1,"tenants": []}'):
             parsed = checks.parse_fortiems([[raw]])
@@ -2139,6 +2171,15 @@ class CheckTests(unittest.TestCase):
 
 
 class IntegrationTests(unittest.TestCase):
+    """
+    Check how the agent, rules, commands and graphs fit together.
+
+    Input:
+        The test method selected by the unittest runner.
+
+    Output:
+        An IntegrationTests instance for the selected test.
+    """
     def test_feature_registrations_are_unique_and_compatibility_is_lazy(self):
         """
         Verify feature registrations are unique and compatibility is lazy.
@@ -2148,7 +2189,6 @@ class IntegrationTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         plugins = {}
         sections = []
@@ -2179,9 +2219,17 @@ class IntegrationTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         class Form:
+            """
+            Retain form arguments for assertions on the EMS ruleset.
+
+            Input:
+                Constructor arguments from the code under test.
+
+            Output:
+                A Form test double for offline assertions.
+            """
             def __init__(self, *args, **kwargs):
                 """
                 Store constructor arguments on a Checkmk form API double.
@@ -2193,7 +2241,6 @@ class IntegrationTests(unittest.TestCase):
 
                 Output:
                     None. Initializes the instance attributes.
-
                 """
                 self.args = args
                 self.__dict__.update(kwargs)
@@ -2209,11 +2256,19 @@ class IntegrationTests(unittest.TestCase):
 
                 Output:
                     The same form class.
-
                 """
                 return cls
 
         class ChoiceElement(Form):
+            """
+            Represent one selectable option in the rule form.
+
+            Input:
+                Constructor arguments from the code under test.
+
+            Output:
+                A ChoiceElement test double for offline assertions.
+            """
             def __init__(self, *, name, title):
                 """
                 Validate and store the name and title of a form choice.
@@ -2225,13 +2280,21 @@ class IntegrationTests(unittest.TestCase):
 
                 Output:
                     None. Initializes the instance attributes.
-
                 """
                 self_test.assertIsInstance(name, str)
                 self_test.assertTrue(name.isidentifier())
                 super().__init__(name=name, title=title)
 
         class Choice(Form):
+            """
+            Capture the available choices and their form settings.
+
+            Input:
+                Constructor arguments from the code under test.
+
+            Output:
+                A Choice test double for offline assertions.
+            """
             def __init__(self, **kwargs):
                 """
                 Validate that a choice prefill names an available element.
@@ -2242,7 +2305,6 @@ class IntegrationTests(unittest.TestCase):
 
                 Output:
                     None. Initializes the instance attributes.
-
                 """
                 if 'prefill' in kwargs:
                     self_test.assertIn(kwargs['prefill'].args[0], [value.name for value in kwargs['elements']])
@@ -2322,9 +2384,17 @@ class IntegrationTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         class Graphic:
+            """
+            Capture graphing definitions without importing Checkmk.
+
+            Input:
+                Constructor arguments from the code under test.
+
+            Output:
+                A Graphic test double for offline assertions.
+            """
             def __init__(self, *args, **kwargs):
                 """
                 Store graphing attributes on a Checkmk graph API double.
@@ -2336,7 +2406,6 @@ class IntegrationTests(unittest.TestCase):
 
                 Output:
                     None. Initializes the instance attributes.
-
                 """
                 self.__dict__.update(kwargs)
 
@@ -2385,7 +2454,6 @@ class IntegrationTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         secret = calls.Secret()
         host = Record(primary_ip_config=Record(address='192.0.2.1'), name='ems')
@@ -2412,7 +2480,6 @@ class IntegrationTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         secret = calls.Secret()
         host = Record(primary_ip_config=Record(address='192.0.2.1'), name='ems.example')
@@ -2438,7 +2505,6 @@ class IntegrationTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         host = Record(primary_ip_config=Record(address='192.0.2.1'), name='ems.example')
         secret = calls.Secret()
@@ -2474,7 +2540,6 @@ class IntegrationTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         with patch.object(agent.sys, 'stdin', io.StringIO('')), patch('sys.stdout', new_callable=io.StringIO) as output:
             agent.main(['--address', 'ems', '--user', 'monitor', '--password-stdin'])
@@ -2491,7 +2556,6 @@ class IntegrationTests(unittest.TestCase):
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
         client = Mock()
         payload = {'schema': 1, 'shared': False, 'errors': [], 'tenants': {}}
@@ -2500,34 +2564,471 @@ class IntegrationTests(unittest.TestCase):
                 agent.main(['--address', 'ems', '--user', 'monitor', '--password-stdin', '--auth-method', 'local'])
         collect_mock.assert_called_once_with(client, 'monitor', 'secret', 'default', False, [], auth_method='local')
 
-    def test_package_is_deterministic_and_contains_only_ems(self):
+
+class CloudTests(unittest.TestCase):
+    """
+    Exercise the FortiCloud EMS gateway with simulated responses.
+
+    Input:
+        The test method selected by the unittest runner.
+
+    Output:
+        A CloudTests instance for the selected test.
+    """
+    def setUp(self):
         """
-        Verify package is deterministic and contains only EMS.
+        Prepare an isolated client and mocked transport for each test.
+
+        Input:
+            self: Test case instance receiving client, response and cleanup state.
+
+        Output:
+            None. Registers cleanup callbacks and initializes the test fixtures.
+        """
+        patch.object(agent.time, 'sleep').start()
+        self.client = agent.CloudClient(timeout=7)
+        self.closed = patch.object(self.client.session, 'close', wraps=self.client.session.close).start()
+        self.addCleanup(patch.stopall)
+        self.addCleanup(self.client.session.close)
+        self.calls = []
+        self.active = None
+        data = fixture()
+        # Match the Cloud response shapes supplied by the live diagnostic.
+        data['consts'] = {'System': {'VERSION': '7.4.7', 'VERSION_FULL': '7.4.7.2194'}}
+        data['info'] = {'cloud_account_id': '123456', 'cloud_sni': None}
+        data['settings'].pop('auto_upgrade_enabled')
+        data['license']['seats'] = data['license'].pop('vdom_seats')
+        data['license']['seats']['ztna'] = 0
+        data['license']['used']['ztna'] = 0
+        data['license']['seats']['epp'] = 6
+        data['license']['used']['epp'] = 3
+        paths = {path: data[key] for key, (path, _) in agent.ENDPOINTS.items()}
+
+        def request(method, url, **kwargs):
+            """
+            Simulate HTTP responses and state changes for the surrounding test scenario.
+
+            Input:
+                method: HTTP method requested by the client.
+                url: Target URL used to select the mocked response.
+                **kwargs: Request headers, JSON payload and transport options.
+
+            Output:
+                Mock HTTP response; assertions validate the expected request contract.
+            """
+            path = url.removeprefix('https://forticlient.forticloud.com/fct/api/public/v1')
+            self.calls.append((method, path, kwargs))
+            response = Mock(status_code=200)
+            if path == '/ems_api_cloud/login/':
+                self.assertEqual(kwargs['json'], {'access_key': 'private-key', 'account_email': 'account@example.test'})
+                self.assertNotIn('Authorization', kwargs['headers'])
+                self.active = 'default'
+                response.json.return_value = {'result': 'login', 'session_id': 'private-session'}
+                return response
+            self.assertEqual(kwargs['headers']['Authorization'], 'private-session')
+            self.assertNotIn('x-csrftoken', kwargs['headers'])
+            if path == '/ems_api_cloud/logout/':
+                response.json.return_value = {'result': 'logout'}
+                return response
+            self.assertEqual(kwargs['headers']['Ems-Api-Header-Content-Type'], 'application/json')
+            self.assertTrue(path.startswith('/ems_api/api/v1/'))
+            ems_path = path.removeprefix('/ems_api')
+            self.assertNotIn('Ems-Api-Header-ems-call-type', kwargs['headers'])
+            self.assertNotIn(ems_path, ('/api/v1/sites/index', '/api/v1/session/update'))
+            if '/consts/' in ems_path:
+                self.assertEqual(urlsplit(ems_path).path, '/api/v1/system/consts/get')
+                self.assertEqual(parse_qs(urlsplit(ems_path).query), {
+                    'system_update_time': ['1970-01-01T00:00:00'],
+                    'vdom_update_time': ['1970-01-01T00:00:00']})
+                body = data['consts']
+            else:
+                self.assertIsNotNone(self.active)
+                body = paths[ems_path]
+            response.json.return_value = {'result': {'retval': 1}, 'data': body}
+            return response
+
+        self.client.session.request = Mock(side_effect=request)
+
+    def test_cloud_collects_without_site_discovery_or_switching(self):
+        """
+        Verify cloud collects without site discovery or switching.
 
         Input:
             self: Test case instance; scenario data and mocks are defined in this test.
 
         Output:
             None. Assertions fail if the expected behavior changes.
-
         """
-        builder = load('ems_builder', ROOT / 'build_mkp.py')
-        first = builder.build().read_bytes()
-        second = builder.build().read_bytes()
-        self.assertEqual(first, second)
-        with tarfile.open(fileobj=io.BytesIO(first), mode='r:gz') as archive:
-            info = json.load(archive.extractfile('info.json'))
-            self.assertEqual(info['name'], 'check_fortiems')
-            inner = archive.extractfile('cmk_addons_plugins.tar').read()
-        with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
-            names = archive.getnames()
-            self.assertTrue(all(name.startswith('fortiems/') for name in names))
-            self.assertIn('fortiems/libexec/agent_fortiems', names)
-            for feature in FEATURE_NAMES:
-                self.assertIn(f'fortiems/agent_based/fortiems_{feature}.py', names)
-            self.assertIn('fortiems/agent_based/fortiems.py', names)
-            self.assertIn('fortiems/lib/common.py', names)
-            self.assertEqual(archive.getmember('fortiems/libexec/agent_fortiems').mode, 0o755)
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        self.assertEqual(value['errors'], [])
+        self.assertFalse(value['shared'])
+        self.assertTrue(value['tenants']['default']['data'])
+        self.assertEqual(self.calls[0][1], '/ems_api_cloud/login/')
+        self.assertEqual(self.calls[-1][1], '/ems_api_cloud/logout/')
+        self.assertFalse(any(path.endswith(('/sites/index', '/session/update')) for _, path, _ in self.calls))
+        self.assertIsNone(self.client._cloud_session_id)
+        self.assertNotIn('private-', json.dumps(value))
+        self.closed.assert_called_once()
+
+    def test_cloud_uses_documented_initial_session_context(self):
+        """
+        Verify Cloud queries use the initial session without site selection.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        self.assertEqual(value['errors'], [])
+        self.assertEqual(value['tenants']['default']['errors'], [])
+        self.assertFalse(any(path.endswith('/session/update') for _, path, _ in self.calls))
+        self.assertEqual(self.calls[-1][1], '/ems_api_cloud/logout/')
+
+    def test_shared_cloud_collection_is_rejected_before_login(self):
+        """
+        Verify shared cloud collection is rejected before login.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        value = agent.collect(self.client, 'account@example.test', 'private-key',
+                              shared=True, auth_method='cloud')
+        self.assertIn('does not support tenants', value['errors'][0])
+        self.assertEqual(self.calls, [])
+        self.closed.assert_called_once()
+
+    def test_cloud_client_rejects_site_discovery_and_switching(self):
+        """
+        Verify cloud client rejects site discovery and switching.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        for operation in (self.client.tenants, lambda: self.client.switch('example'),
+                          lambda: self.client.login('account@example.test', 'private-key', 'example')):
+            with self.assertRaises(agent.APIError):
+                operation()
+        self.assertEqual(self.calls, [])
+
+    def test_transient_cloud_query_is_retried_without_repeating_login(self):
+        """
+        Verify transient cloud query is retried without repeating login.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        original = self.client.session.request.side_effect
+        failures = [True]
+        def request(method, url, **kwargs):
+            """
+            Simulate HTTP responses and state changes for the surrounding test scenario.
+
+            Input:
+                method: HTTP method requested by the client.
+                url: Target URL used to select the mocked response.
+                **kwargs: Request headers, JSON payload and transport options.
+
+            Output:
+                Mock HTTP response; assertions validate the expected request contract.
+            """
+            if url.endswith('/system/info?is_basic=true') and failures:
+                failures.pop()
+                return Mock(status_code=503)
+            return original(method, url, **kwargs)
+        self.client.session.request.side_effect = request
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        self.assertEqual(value['errors'], [])
+        self.assertEqual(value['tenants']['default']['errors'], [])
+        self.assertEqual(failures, [])
+        self.assertEqual(sum(path == '/ems_api_cloud/login/' for _, path, _ in self.calls), 1)
+
+    def test_http_failure_still_logs_out_and_hides_error_body(self):
+        """
+        Verify HTTP failure still logs out and hides error body.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        original = self.client.session.request.side_effect
+        def request(method, url, **kwargs):
+            """
+            Simulate HTTP responses and state changes for the surrounding test scenario.
+
+            Input:
+                method: HTTP method requested by the client.
+                url: Target URL used to select the mocked response.
+                **kwargs: Request headers, JSON payload and transport options.
+
+            Output:
+                Mock HTTP response; assertions validate the expected request contract.
+            """
+            if url.endswith('/system/info?is_basic=true'):
+                response = Mock(status_code=401)
+                response.json.return_value = {'error': 'private-session private-key'}
+                return response
+            return original(method, url, **kwargs)
+        self.client.session.request.side_effect = request
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        self.assertIn('HTTP 401', value['tenants']['default']['errors'][0])
+        self.assertEqual(self.calls[-1][1], '/ems_api_cloud/logout/')
+        self.assertNotIn('private-', json.dumps(value))
+        self.closed.assert_called_once()
+
+    def test_logout_failure_preserves_measurements_and_closes_session(self):
+        """
+        Verify logout failure preserves measurements and closes session.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        original = self.client.session.request.side_effect
+        def request(method, url, **kwargs):
+            """
+            Simulate HTTP responses and state changes for the surrounding test scenario.
+
+            Input:
+                method: HTTP method requested by the client.
+                url: Target URL used to select the mocked response.
+                **kwargs: Request headers, JSON payload and transport options.
+
+            Output:
+                Mock HTTP response; assertions validate the expected request contract.
+            """
+            if url.endswith('/logout/'):
+                return Mock(status_code=503)
+            return original(method, url, **kwargs)
+        self.client.session.request.side_effect = request
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        self.assertTrue(value['tenants']['default']['data'])
+        self.assertIn('Cloud logout:', value['errors'][0])
+        self.assertIsNone(self.client._cloud_session_id)
+        self.closed.assert_called_once()
+
+    def test_rejected_cloud_login_has_one_attempt_and_no_secret_output(self):
+        """
+        Verify rejected cloud login has one attempt and no secret output.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        response = Mock(status_code=401)
+        response.json.return_value = {'access_key': 'private-key', 'session_id': 'private-session'}
+        self.client.session.request = Mock(return_value=response)
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        self.assertIn('HTTP 401', value['errors'][0])
+        self.assertNotIn('private-', json.dumps(value))
+        self.client.session.request.assert_called_once()
+        self.closed.assert_called_once()
+
+    def test_invalid_login_envelopes_do_not_start_api_or_logout_requests(self):
+        """
+        Verify invalid login envelopes do not start API or logout requests.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        for body in ({'result': 'login'}, {'result': 'failed', 'session_id': 'private-session'},
+                     {'result': 'login', 'session_id': ''}):
+            with self.subTest(body=body):
+                response = Mock(status_code=200)
+                response.json.return_value = body
+                self.client.session.request = Mock(return_value=response)
+                value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+                self.assertTrue(value['errors'])
+                self.client.session.request.assert_called_once()
+                self.assertIsNone(self.client._cloud_session_id)
+
+    def test_cloud_cli_resolves_access_key_and_uses_common_section(self):
+        """
+        Verify cloud CLI resolves access key and uses common section.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        with patch.object(agent, 'CloudClient', return_value=self.client), \
+                patch.object(agent, 'collect', return_value={'schema': 1, 'shared': False,
+                                                            'errors': [], 'tenants': {}}) as collect, \
+                patch.object(agent.sys, 'stdin', io.StringIO('private-key\n')), \
+                patch('sys.stdout', new_callable=io.StringIO) as output:
+            agent.main(['--cloud', '--account-email', 'account@example.test',
+                        '--access-key-stdin'])
+        collect.assert_called_once_with(self.client, 'account@example.test', 'private-key',
+                                        'default', False, [], auth_method='cloud')
+        self.assertNotIn('private-key', output.getvalue())
+        self.assertTrue(output.getvalue().startswith('<<<fortiems:sep(0)>>>'))
+
+    def test_cloud_cli_rejects_tenant_options_before_login(self):
+        """
+        Verify cloud CLI rejects tenant options before login.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+        """
+        for flags in (['--shared'], ['--site', 'example'], ['--shared', '--tenant', 'example']):
+            with self.subTest(flags=flags), patch('sys.stderr', new_callable=io.StringIO), \
+                    patch.object(agent.sys, 'stdin') as stdin:
+                with self.assertRaises(SystemExit) as error:
+                    agent.main(['--cloud', '--account-email', 'account@example.test', '--access-key-stdin'] + flags)
+                self.assertEqual(error.exception.code, 2)
+                stdin.readline.assert_not_called()
+        self.assertEqual(self.calls, [])
+
+    def test_cloud_omits_certificate_query_and_service(self):
+        """
+        Verify Cloud collection skips the unavailable certificate endpoint and service.
+
+        Input:
+            self: Cloud test case with mocked gateway responses.
+
+        Output:
+            None. Assertions verify requests, parsed discovery and API health.
+        """
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        self.assertTrue(value['cloud'])
+        self.assertEqual(value['errors'], [])
+        self.assertEqual(value['tenants']['default']['errors'], [])
+        self.assertNotIn('certificates', value['tenants']['default']['data'])
+        self.assertFalse(any(path.endswith('/server_certificates/index') for _, path, _ in self.calls))
+        parsed = checks.parse_fortiems([[json.dumps(value)]])
+        plugin = checks.check_plugin_fortiems_certificates
+        self.assertEqual(list(plugin.discovery_function(parsed)), [])
+        self.assertEqual(list(checks.check_api(parsed))[0].state, State.OK)
+        # On-prem retains certificate discovery, including missing-data reporting.
+        parsed.pop('cloud')
+        self.assertEqual(len(list(plugin.discovery_function(parsed))), 1)
+
+    def test_cloud_response_shapes_produce_healthy_services_and_seat_graphs(self):
+        """
+        Verify Cloud seats and available system fields using the reported response schema.
+
+        Input:
+            self: Test case with Cloud-shaped info, settings and license fixtures.
+
+        Output:
+            None. Assertions validate API state, discovered services and seat metrics.
+        """
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        parsed = checks.parse_fortiems([[json.dumps(value)]])
+        self.assertEqual(list(checks.check_api(parsed))[0].state, State.OK)
+        self.assertEqual(sum(urlsplit(path).path.endswith('/system/consts/get') for _, path, _ in self.calls), 1)
+        system = checks.check_plugin_fortiems_system
+        items = {service.item for service in system.discovery_function(parsed)}
+        self.assertEqual(items, {'System Serial Number', 'System Version', 'System Package Region'})
+        for item in items:
+            output = list(system.check_function(item, system.check_default_parameters, parsed))
+            self.assertEqual(output[0].state, State.OK)
+            if item == 'System Version':
+                self.assertEqual(output[0].summary, '7.4.7.2194')
+        license_plugin = checks.check_plugin_fortiems_license
+        self.assertEqual([service.item for service in license_plugin.discovery_function(parsed)], ['License'])
+        output = list(license_plugin.check_function('License',
+                      license_plugin.check_default_parameters, parsed))
+        self.assertNotIn(State.UNKNOWN, [entry.state for entry in output if hasattr(entry, 'state')])
+        self.assertEqual(output[2].summary, 'EPP: 3 / 6 seats')
+        metrics = {entry.name: entry.value for entry in output if hasattr(entry, 'name')}
+        self.assertEqual(metrics['ems_license_max'], 6)
+        self.assertEqual(metrics['ems_license_used'], 3)
+        self.assertEqual(metrics['ems_license_utilization'], 50)
+
+    def test_cloud_missing_capacity_remains_unknown_without_zero_metrics(self):
+        """
+        Verify missing Cloud seat capacity is reported rather than replaced by zero.
+
+        Input:
+            self: Cloud test case with a license response missing seats.
+
+        Output:
+            None. Assertions require UNKNOWN and no fabricated license metrics.
+        """
+        original = self.client.session.request.side_effect
+        def request(method, url, **kwargs):
+            """
+            Remove seat capacity from a successful Cloud license response.
+
+            Input:
+                method: HTTP method requested by the client.
+                url: Target URL identifying the license endpoint.
+                **kwargs: Request options forwarded to the mocked transport.
+
+            Output:
+                Mock response with seat capacity removed from license data.
+            """
+            response = original(method, url, **kwargs)
+            if url.endswith('/license/get'):
+                response.json.return_value['data'].pop('seats')
+            return response
+        self.client.session.request.side_effect = request
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        plugin = checks.check_plugin_fortiems_license
+        output = list(plugin.check_function('License', plugin.check_default_parameters, value))
+        self.assertEqual(output[0].state, State.UNKNOWN)
+        self.assertFalse(any(hasattr(entry, 'name') for entry in output))
+
+    def test_cloud_constants_failure_is_reported_and_logout_still_runs(self):
+        """
+        Verify a failed Cloud version query stays visible without losing other data.
+
+        Input:
+            self: Cloud test case with an HTTP failure on the constants endpoint.
+
+        Output:
+            None. Assertions require API errors, UNKNOWN version and session cleanup.
+        """
+        original = self.client.session.request.side_effect
+        def request(method, url, **kwargs):
+            """
+            Simulate an unavailable constants endpoint through the Cloud gateway.
+
+            Input:
+                method: HTTP method requested by the client.
+                url: Gateway URL used to select the failing endpoint.
+                **kwargs: Options forwarded to the mocked request.
+
+            Output:
+                HTTP 404 response for constants; normal fixture responses otherwise.
+            """
+            if urlsplit(url).path.endswith('/system/consts/get'):
+                return Mock(status_code=404)
+            return original(method, url, **kwargs)
+        self.client.session.request.side_effect = request
+        value = agent.collect(self.client, 'account@example.test', 'private-key', auth_method='cloud')
+        self.assertIn('consts: HTTP 404', value['tenants']['default']['errors'][0])
+        self.assertEqual(list(checks.check_api(value))[0].state, State.CRIT)
+        self.assertTrue(value['tenants']['default']['data']['license'])
+        plugin = checks.check_plugin_fortiems_system
+        output = list(plugin.check_function('System Version', plugin.check_default_parameters, value))
+        self.assertEqual(output[0].state, State.UNKNOWN)
+        self.assertEqual(self.calls[-1][1], '/ems_api_cloud/logout/')
+        self.closed.assert_called_once()
 
 
 if __name__ == '__main__':

@@ -1,0 +1,24 @@
+{
+  "name": "check_fortiems",
+  "title": "FortiClient EMS",
+  "files": {
+    "cmk_addons_plugins": [
+      "fortiems/LICENSE",
+      "fortiems/agent_based/fortiems.py",
+      "fortiems/agent_based/fortiems_api.py",
+      "fortiems/agent_based/fortiems_certificates.py",
+      "fortiems/agent_based/fortiems_endpoints.py",
+      "fortiems/agent_based/fortiems_idp.py",
+      "fortiems/agent_based/fortiems_license.py",
+      "fortiems/agent_based/fortiems_system.py",
+      "fortiems/agent_based/fortiems_webfilter.py",
+      "fortiems/graphing/fortiems.py",
+      "fortiems/lib/common.py",
+      "fortiems/libexec/agent_fortiems",
+      "fortiems/rulesets/check_parameters.py",
+      "fortiems/rulesets/special_agent.py",
+      "fortiems/server_side_calls/fortiems.py"
+    ]
+  },
+  "executable": "fortiems/libexec/agent_fortiems"
+}

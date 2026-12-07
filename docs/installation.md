@@ -46,7 +46,6 @@ See [development](development.md) for local setup and checks.
    passwords and Access Keys.
 4. For On-Prem, enter exact lowercase site names. An empty Shared site list
    monitors all discovered sites plus Global. Cloud has no site selection.
-   See [site selection](#on-prem-dedicated-and-shared-site-selection).
 5. Review the [connection settings](#connection-settings), then save the rule.
 6. Activate changes and continue with [service discovery](#discover-and-check-services).
 
@@ -62,50 +61,6 @@ See [development](development.md) for local setup and checks.
 
 For On-Prem, the certificate must match the target address. There is no separate
 host override. See [authentication](authentication.md) for permissions.
-
-## Discover and check services
-
-Run service discovery on the host, accept the discovered services and activate
-changes. Inspect **FortiClient EMS API** for collection errors. After changing the
-monitoring scope, rescan the host and use **Remove vanished services** for items
-that are no longer monitored.
-
-New On-Prem sites and identity providers appear during normal service discovery.
-Configure periodic service discovery if new services should be accepted
-automatically. Removed objects can remain UNKNOWN until their vanished services
-are removed.
-
-As the Checkmk site user, run discovery and check the result:
-
-```sh
-cmk -vI YOUR_HOST
-cmk -nv YOUR_HOST
-```
-
-### Standalone agent check
-
-For a standalone API test, the agent can read its password from stdin:
-
-```sh
-python3 cmk_addons_plugins/fortiems/libexec/agent_fortiems \
-  --address ems.example.org --user monitoring --site default \
-  --auth-method radius --password-stdin
-```
-
-Use `--auth-method local` for a local account. For Shared EMS, add `--shared`
-and optionally repeat `--tenant customera` with the exact lowercase site name.
-For Cloud, use the Access Key on stdin:
-
-```sh
-python3 cmk_addons_plugins/fortiems/libexec/agent_fortiems \
-  --cloud --account-email monitoring@example.org --access-key-stdin
-```
-
-Supply secrets through stdin for terminal tests. Use the Checkmk rule for production.
-See [authentication](authentication.md) for permissions, session behavior and
-errors, and [monitoring](monitoring.md) for services, thresholds and graphs.
-
-## On-Prem Dedicated and Shared site selection
 
 **Always enter site names in lowercase**, for example `default`, `customera` or
 `customerb`. Use the exact lowercase site name configured in EMS for both
@@ -141,7 +96,47 @@ switch, the agent skips that tenant's queries so data from the preceding site
 cannot be attributed to it. Failed tenant discovery never falls back to
 monitoring `default`.
 
-### Existing rules and services
+## Discover and check services
+
+Run service discovery on the host, accept the discovered services and activate
+changes. Inspect **FortiClient EMS API** for collection errors. After changing the
+monitoring scope, rescan the host and use **Remove vanished services** for items
+that are no longer monitored.
+
+New On-Prem sites and identity providers appear during normal service discovery.
+Configure periodic service discovery if new services should be accepted
+automatically. Removed objects can remain UNKNOWN until their vanished services
+are removed.
+
+As the Checkmk site user, run discovery and check the result:
+
+```sh
+cmk -vI YOUR_HOST
+cmk -nv YOUR_HOST
+```
+
+For a standalone API test, the agent can read its password from stdin:
+
+```sh
+python3 cmk_addons_plugins/fortiems/libexec/agent_fortiems \
+  --address ems.example.org --user monitoring --site default \
+  --auth-method radius --password-stdin
+```
+
+Use `--auth-method local` for a local account. For Shared EMS, add `--shared`
+and optionally repeat `--tenant customera` with the exact lowercase site name.
+For Cloud, use the Access Key on stdin:
+
+```sh
+python3 cmk_addons_plugins/fortiems/libexec/agent_fortiems \
+  --cloud --account-email monitoring@example.org --access-key-stdin
+```
+
+Supply secrets through stdin for terminal tests. Use the Checkmk rule for production.
+See [authentication](authentication.md) for permissions, session behavior and
+errors, and [monitoring](monitoring.md) for services, thresholds and graphs.
+
+## Existing rules and services
 
 Updating the package preserves saved site selections and migrates the previous
 flat deployment settings into the conditional deployment form. Existing Dedicated

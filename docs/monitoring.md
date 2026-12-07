@@ -1,6 +1,6 @@
 # Services, metrics and thresholds
 
-[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md) · [Development](development.md)
+[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Development](development.md)
 
 ## Deployment and feature support
 
@@ -8,6 +8,10 @@ Select **On-Prem Dedicated**, **On-Prem Shared** or **Cloud** in the
 **FortiClient EMS** rule. The tables describe the features implemented by this
 plugin. API permissions and the fields returned by the EMS instance still
 determine whether an individual check can report a measurement.
+
+**On-Prem Shared** means a multi-tenant EMS deployment: one EMS server manages
+multiple tenant sites. The plugin monitors the selected sites separately and
+also collects instance-wide data in the Global context.
 
 | Configuration | On-Prem Dedicated | On-Prem Shared | Cloud |
 | --- | --- | --- | --- |
@@ -28,13 +32,17 @@ determine whether an individual check can report a measurement.
 | System Auto Upgrade | Yes | Global only | Not collected |
 | System Package Region | Yes | Per site | Yes |
 | Assigned certificates and expiry | Yes | Global only | Not collected; certificate scan disabled |
-| EPP / ZTNA / SASE seats, utilization and expiry | Site capacity from `vdom_seats` | Per-site capacity from `vdom_seats` | Instance capacity from `seats` |
+| EPP / ZTNA / SASE seats, utilization and expiry | `vdom_seats`, or `seats` if absent | `vdom_seats`, or `seats` if absent, queried in each site context | Instance capacity from `seats` |
 | Assigned and used seat graphs | Yes | Per site | Yes |
 | Windows and macOS endpoint totals | Yes | Per site | Yes |
 | Installed FortiClient versions in summaries; OS total graphs | Yes | Per site | Yes |
 | Identity provider inventory, status and synchronization | Yes | Per site | Yes |
 | Webfilter inventory and custom profile checks | Yes | Per site | Yes |
 | Imported firewall / webfilter synchronization | When returned by the API | Per site, when returned by the API | When returned by the API |
+
+The plugin does not support monitoring individual sites provided by the
+[MSSP multitenancy feature in FortiClient EMS Cloud 7.4.9](https://docs.fortinet.com/document/forticlient/7.4.0/new-features/497212/mssp-multitenancy-support-for-forticlient-ems-cloud-7-4-9).
+Cloud mode monitors the EMS instance associated with the Access Key.
 
 Cloud does not discover Hostname, Auto Upgrade or Certificates services. Cloud responses do not expose the system
 fields used by these checks, and the certificate endpoint returned HTTP 404.
@@ -113,42 +121,6 @@ number and version are text values and have no numeric graph. Accept services
 and start monitoring to record measurements; service discovery alone does not
 populate historical graphs. A valid endpoint count of zero is still recorded.
 
-### IDP and webfilter discovery troubleshooting
-
-Providers with an empty `connection_info.alias` retain their domain/GUID for
-discovery. After installing the
-new package, activate changes and rescan the host to accept the IDP, Identity
-Providers and Webfilter services. Existing license, certificate, endpoint and
-System field services are unchanged.
-
-A successful empty IDP list creates a zero-count inventory service, not a
-fabricated provider. For `/api/v1/idps/index`, `result.retval: 1` without `data`
-also means an empty inventory. Other missing or malformed data yields UNKNOWN.
-Regression tests cover empty connector aliases and webfilter collection.
-Webfilter service discovery has also been confirmed in a live Cloud Checkmk run.
-Verify account permissions when configuring each deployment.
-
-### Synchronization alarms and readable IDP names
-
-**FortiClient EMS Webfilter** now includes the synchronization results of its
-imported firewalls. The summary and individual **Webfilter Import** services
-use the **FortiClient EMS webfilter** rule: default WARN at 24 hours and CRIT at
-48 hours since the last successful synchronization. Select the `Webfilter`
-service item to configure the summary, or match the import items to configure
-individual tasks. Errors default to CRIT; disabled tasks default to WARN.
-Missing or invalid sync data reports UNKNOWN. A healthy age of 0.0 hours is OK.
-The summary exports the oldest enabled-task sync age only when all active tasks
-have valid timestamps. With no imported tasks, there is no sync-age measurement.
-The profile **Last update** timestamp remains informational.
-
-IDP synchronization age uses the independent **FortiClient EMS identity providers**
-rule, also defaulting to WARN/CRIT at 24/48 hours. Checkmk notification rules
-determine whether and when these service states generate notifications.
-
-IDP GUIDs now appear alongside the domain in service output. When updating from GUID-suffixed IDP names, rescan and accept the shorter IDP service names, then remove the vanished
-GUID-suffixed services. Update any item-specific rules that matched the old names.
-Duplicate provider display names produce UNKNOWN instead of merging data.
-
 ## Rules and defaults
 
 | Rule | Default WARN / CRIT |
@@ -176,7 +148,24 @@ automatic upgrades. The separate disabled-state setting remains unchanged.
 Threshold evaluation can be disabled. Expired licenses/certificates and exceeded
 license capacity still cause CRIT.
 
-### License calculation
+**FortiClient EMS Webfilter** now includes the synchronization results of its
+imported firewalls. The summary and individual **Webfilter Import** services
+use the **FortiClient EMS webfilter** rule: default WARN at 24 hours and CRIT at
+48 hours since the last successful synchronization. Select the `Webfilter`
+service item to configure the summary, or match the import items to configure
+individual tasks. Errors default to CRIT; disabled tasks default to WARN.
+Missing or invalid sync data reports UNKNOWN. A healthy age of 0.0 hours is OK.
+The summary exports the oldest enabled-task sync age only when all active tasks
+have valid timestamps. With no imported tasks, there is no sync-age measurement.
+The profile **Last update** timestamp remains informational.
+
+IDP synchronization age uses the independent **FortiClient EMS identity providers**
+rule, also defaulting to WARN/CRIT at 24/48 hours. Checkmk notification rules
+determine whether and when these service states generate notifications.
+
+IDP GUIDs now appear alongside the domain in service output. When updating from GUID-suffixed IDP names, rescan and accept the shorter IDP service names, then remove the vanished
+GUID-suffixed services. Update any item-specific rules that matched the old names.
+Duplicate provider display names produce UNKNOWN instead of merging data.
 
 The single **FortiClient EMS License** service selects EPP, ZTNA or SASE from
 nonzero assigned seats or usage and shows that product in its summary. A product
@@ -188,9 +177,15 @@ product maps the following fields (`ztna`, `epp` or `sase`):
 | API field / calculation | Metric | Meaning |
 | --- | --- | --- |
 | `data.used.<type>` | `ems_license_used` | Used seats |
-| On-Prem: `data.vdom_seats.<type>`; Cloud: `data.seats.<type>` | `ems_license_max` | Assigned seats |
+| On-Prem: `data.vdom_seats.<type>` (falls back to `data.seats.<type>` if absent); Cloud: `data.seats.<type>` | `ems_license_max` | Assigned seats |
 | `used / maximum * 100` | `ems_license_utilization` | License utilization |
 | Applicable expiry date minus current UTC date | `ems_remaining_days` | Remaining license lifetime |
+
+For On-Prem Shared, the agent queries the license endpoint after switching to
+each selected site. It uses that response's `vdom_seats`, or `seats` when
+`vdom_seats` is absent. The fallback assumes `seats` represents the site's
+capacity; if EMS returns instance-wide capacity instead, the service will show
+that value for the site and its utilization may be misleading.
 
 For example, 80 used seats and a capacity of 100 produce 80% utilization,
 reaching the default WARN threshold. Missing or invalid numeric fields produce
@@ -212,8 +207,6 @@ is not migrated automatically.
 The license seat graph shows **Assigned seats** (`ems_license_max`, green) and
 **Used seats** (`ems_license_used`, blue) together, including zero values such as
 2 assigned / 0 used. Its range includes the zero baseline and expands as needed.
-
-### Certificate and synchronization lifetime
 
 Certificate monitoring applies to On-Prem Dedicated and On-Prem Shared only.
 Only certificates with a non-empty `assigned_to` value are monitored. The
@@ -241,3 +234,25 @@ names, invalid counts or fractional counts make the check UNKNOWN. Counts have n
 progress is informational; availability, errors and sync age determine alarms.
 FortiGuard enabled/disabled is informational; a missing or invalid flag is UNKNOWN.
 System Package Region is also text and has no numeric graph.
+
+## Graphs
+
+License graphs compare used and assigned seats and show utilization and
+remaining lifetime. Endpoint and IDP graphs show counts, synchronization
+progress and age. Webfilter graphs track profiles, imports and entries.
+The automatic upgrade graph uses 1 for enabled and 0 for disabled.
+
+## Troubleshooting
+
+Providers with an empty `connection_info.alias` retain their domain/GUID for
+discovery. After installing the
+new package, activate changes and rescan the host to accept the IDP, Identity
+Providers and Webfilter services. Existing license, certificate, endpoint and
+System field services are unchanged.
+
+A successful empty IDP list creates a zero-count inventory service, not a
+fabricated provider. For `/api/v1/idps/index`, `result.retval: 1` without `data`
+also means an empty inventory. Other missing or malformed data yields UNKNOWN.
+Regression tests cover empty connector aliases and webfilter collection.
+Webfilter service discovery has also been confirmed in a live Cloud Checkmk run.
+Verify account permissions when configuring each deployment.
