@@ -9,6 +9,10 @@ Select **On-Prem Dedicated**, **On-Prem Shared** or **Cloud** in the
 plugin. API permissions and the fields returned by the EMS instance still
 determine whether an individual check can report a measurement.
 
+**On-Prem Shared** means a multi-tenant EMS deployment: one EMS server manages
+multiple tenant sites. The plugin monitors the selected sites separately and
+also collects instance-wide data in the Global context.
+
 | Configuration | On-Prem Dedicated | On-Prem Shared | Cloud |
 | --- | --- | --- | --- |
 | Authentication | Local or RADIUS login | Local or RADIUS login | FortiCloud account email and Access Key |
@@ -28,13 +32,17 @@ determine whether an individual check can report a measurement.
 | System Auto Upgrade | Yes | Global only | Not collected |
 | System Package Region | Yes | Per site | Yes |
 | Assigned certificates and expiry | Yes | Global only | Not collected; certificate scan disabled |
-| EPP / ZTNA / SASE seats, utilization and expiry | Site capacity from `vdom_seats` | Per-site capacity from `vdom_seats` | Instance capacity from `seats` |
+| EPP / ZTNA / SASE seats, utilization and expiry | `vdom_seats`, or `seats` if absent | `vdom_seats`, or `seats` if absent, queried in each site context | Instance capacity from `seats` |
 | Assigned and used seat graphs | Yes | Per site | Yes |
 | Windows and macOS endpoint totals | Yes | Per site | Yes |
 | Installed FortiClient versions in summaries; OS total graphs | Yes | Per site | Yes |
 | Identity provider inventory, status and synchronization | Yes | Per site | Yes |
 | Webfilter inventory and custom profile checks | Yes | Per site | Yes |
 | Imported firewall / webfilter synchronization | When returned by the API | Per site, when returned by the API | When returned by the API |
+
+The plugin does not support monitoring individual sites provided by the
+[MSSP multitenancy feature in FortiClient EMS Cloud 7.4.9](https://docs.fortinet.com/document/forticlient/7.4.0/new-features/497212/mssp-multitenancy-support-for-forticlient-ems-cloud-7-4-9).
+Cloud mode monitors the EMS instance associated with the Access Key.
 
 Cloud does not discover Hostname, Auto Upgrade or Certificates services. Cloud responses do not expose the system
 fields used by these checks, and the certificate endpoint returned HTTP 404.
@@ -188,9 +196,15 @@ product maps the following fields (`ztna`, `epp` or `sase`):
 | API field / calculation | Metric | Meaning |
 | --- | --- | --- |
 | `data.used.<type>` | `ems_license_used` | Used seats |
-| On-Prem: `data.vdom_seats.<type>`; Cloud: `data.seats.<type>` | `ems_license_max` | Assigned seats |
+| On-Prem: `data.vdom_seats.<type>` (falls back to `data.seats.<type>` if absent); Cloud: `data.seats.<type>` | `ems_license_max` | Assigned seats |
 | `used / maximum * 100` | `ems_license_utilization` | License utilization |
 | Applicable expiry date minus current UTC date | `ems_remaining_days` | Remaining license lifetime |
+
+For On-Prem Shared, the agent queries the license endpoint after switching to
+each selected site. It uses that response's `vdom_seats`, or `seats` when
+`vdom_seats` is absent. The fallback assumes `seats` represents the site's
+capacity; if EMS returns instance-wide capacity instead, the service will show
+that value for the site and its utilization may be misleading.
 
 For example, 80 used seats and a capacity of 100 produce 80% utilization,
 reaching the default WARN threshold. Missing or invalid numeric fields produce

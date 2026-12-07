@@ -903,6 +903,38 @@ class TransportTests(unittest.TestCase):
 
 
 class CollectionTests(unittest.TestCase):
+    def test_onprem_license_capacity_fallback(self):
+        """
+        Verify On-Prem license capacity prefers vdom_seats and falls back to seats.
+
+        Input:
+            self: Test case instance; scenario data and mocks are defined in this test.
+
+        Output:
+            None. Assertions fail if the expected behavior changes.
+
+        """
+        license_data = fixture()['license']
+        license_data['seats'] = {'ztna': 0, 'epp': 3, 'sase': 0}
+        license_data['used'] = {'ztna': 0, 'epp': 0, 'sase': 0}
+        client = Mock()
+        client.get.return_value = license_data
+
+        record = {'data': {}, 'errors': []}
+        agent.collect_record(client, record, ('license',))
+        self.assertEqual(record['data']['license']['vdom_seats'], license_data['vdom_seats'])
+
+        del license_data['vdom_seats']
+        record = {'data': {}, 'errors': []}
+        agent.collect_record(client, record, ('license',))
+        self.assertEqual(record['data']['license']['vdom_seats'], license_data['seats'])
+        value = section({'license': record['data']['license']})
+        plugin = checks.check_plugin_fortiems_license
+        item = next(iter(plugin.discovery_function(value))).item
+        output = list(plugin.check_function(item, plugin.check_default_parameters, value))
+        self.assertTrue(any(getattr(entry, 'name', None) == 'ems_license_max' and entry.value == 3 for entry in output))
+        self.assertFalse(any(getattr(entry, 'state', None) == State.UNKNOWN for entry in output))
+
     def client(self):
         """
         Create a mocked EMS client backed by the standard response fixtures.

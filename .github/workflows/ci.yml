@@ -4,7 +4,9 @@ name: Test and release MKP
 "on":
   push:
     branches: [main]
+    paths-ignore: ['**/*.md', '**/docs/**']
   pull_request:
+    paths-ignore: ['**/*.md', '**/docs/**']
 
 permissions:
   contents: read

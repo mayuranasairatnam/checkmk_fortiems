@@ -58,7 +58,7 @@ See [installation](docs/installation.md) for the exact fields and defaults,
 
 | Component | Tested versions |
 | --- | --- |
-| FortiClient EMS On-Prem — Dedicated and Shared | 7.4.7, 7.4.8 |
+| FortiClient EMS On-Prem — Dedicated and Shared | 7.4.7, 7.4.8, 7.4.9 |
 | FortiClient EMS Cloud | 7.4.7 |
 | Checkmk | 2.4, 2.5 |
 
