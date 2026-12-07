@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 NAME = 'check_fortiems'
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 
 
 def package_version(value):

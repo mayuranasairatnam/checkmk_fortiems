@@ -403,6 +403,8 @@ def collect_record(client, tenant, keys, *, constants=False, settings_fields=Non
             if key == 'license' and isinstance(client, CloudClient) and isinstance(data, dict):
                 # Cloud capacity is instance-wide; vdom_seats is an On-Prem site field.
                 data = {**data, 'vdom_seats': data.get('seats')}
+            elif key == 'license' and isinstance(data, dict) and 'vdom_seats' not in data:
+                data = {**data, 'vdom_seats': data.get('seats')}
             tenant['data'][key] = project(data, fields)
         except APIError as exc:
             tenant['errors'].append(f'{key}: {exc}')
