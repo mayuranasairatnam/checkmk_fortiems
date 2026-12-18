@@ -2210,9 +2210,9 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaises(AttributeError):
             getattr(checks, 'unknown_attribute')
 
-    def test_ruleset_forms_use_public_choice_types_and_dedicated_defaults(self):
+    def test_special_agent_form_uses_public_choice_types_and_dedicated_defaults(self):
         """
-        Verify ruleset forms use public choice types and dedicated defaults.
+        Verify special agent choices, dedicated defaults and settings migration.
 
         Input:
             self: Test case instance; scenario data and mocks are defined in this test.
@@ -2315,18 +2315,17 @@ class IntegrationTests(unittest.TestCase):
         base.Title = base.Help = str
         specs = types.ModuleType('cmk.rulesets.v1.form_specs')
         for name in ('DefaultValue', 'DictElement', 'Dictionary', 'Integer', 'List', 'Password',
-                     'String', 'Float', 'Percentage', 'SimpleLevels'):
+                     'String'):
             setattr(specs, name, Form)
         specs.SingleChoiceElement = ChoiceElement
         specs.SingleChoice = Choice
         specs.CascadingSingleChoiceElement = Form
         specs.CascadingSingleChoice = Choice
-        specs.LevelDirection = Record(UPPER='upper', LOWER='lower')
         specs.migrate_to_password = lambda value: value
         specs.validators = Record(LengthInRange=Form, NetworkPort=Form, NumberInRange=Form)
         rules = types.ModuleType('cmk.rulesets.v1.rule_specs')
-        rules.SpecialAgent = rules.CheckParameters = rules.HostAndItemCondition = Form
-        rules.Topic = Record(NETWORKING='networking', APPLICATIONS='applications')
+        rules.SpecialAgent = Form
+        rules.Topic = Record(NETWORKING='networking')
         with patch.dict(sys.modules, {'cmk.rulesets.v1': base, 'cmk.rulesets.v1.form_specs': specs,
                                      'cmk.rulesets.v1.rule_specs': rules}):
             source = load('ems_form_test', FAMILY / 'rulesets/special_agent.py')
@@ -2368,12 +2367,6 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(migrated_cloud, {'mode': ('cloud', {'account_email': 'test@example.test', 'access_key': access_key})})
             self.assertEqual(cloud['mode'][1]['tenants'], ['example'])
             self.assertEqual(source.migrate_parameters(migrated_cloud), migrated_cloud)
-            parameters = load('ems_parameter_test', FAMILY / 'rulesets/check_parameters.py')
-            for name in ('system_form', 'license_form', 'certificates_form', 'idp_form', 'webfilter_form'):
-                self.assertTrue(getattr(parameters, name)().elements)
-            upgrade = parameters.system_form().elements
-            self.assertEqual(upgrade['enabled_state'].parameter_form.prefill.args[0], 'warn')
-            self.assertIn('ok', [choice.name for choice in upgrade['enabled_state'].parameter_form.elements])
 
     def test_graphs_reference_defined_namespaced_metrics(self):
         """

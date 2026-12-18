@@ -6,7 +6,7 @@
 
 ---
 
-Author: **Mayuran Asairatnam** · Package: **check_fortiems** · Version: **1.0.1**
+Author: **Mayuran Asairatnam** · Package: **check_fortiems** · Version: **1.0.2**
 
 Monitor FortiClient EMS through a native Checkmk special agent; no agent is
 required on EMS. On-Prem supports RADIUS or Local login in Dedicated and Shared
@@ -58,9 +58,14 @@ See [installation](docs/installation.md) for the exact fields and defaults,
 [authentication](docs/authentication.md) for account permissions, and
 [monitoring](docs/monitoring.md) for services and thresholds.
 
+For Shared deployments, verify that each selected site returns its own data.
+
 ## Compatibility and validation
 
-The MKP declares compatibility with Checkmk **2.4 and 2.5**. Available services depend on the EMS deployment and account permissions. For Shared deployments, verify that each selected site returns its own data.
+- **Checkmk:** 2.4 and 2.5
+- **Requirements:** Python 3 and `requests`.
+- **Compatibility:** Available services depend on the EMS deployment and account permissions.
+- **Validation:** The plugin includes automated offline tests. The maintainer verified it in Checkmk using a real device or live service.
 
 ## Tested environments
 

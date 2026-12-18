@@ -6,7 +6,7 @@ from cmk.rulesets.v1.form_specs import (
     DefaultValue, DictElement, Dictionary, Float, Integer, LevelDirection,
     Percentage, SimpleLevels, SingleChoice, SingleChoiceElement,
 )
-from cmk.rulesets.v1.rule_specs import CheckParameters, HostAndItemCondition, Topic
+from cmk.rulesets.v1.rule_specs import CheckParameters, Topic, HostAndItemCondition
 
 
 def state_choice(title, default='crit', allow_ok=False):
@@ -124,19 +124,19 @@ def webfilter_form():
 
 
 rule_spec_fortiems_webfilter = CheckParameters(name='fortiems_webfilter', title=Title('FortiClient EMS webfilter'),
-    topic=Topic.APPLICATIONS, parameter_form=webfilter_form,
+    topic=Topic.NETWORKING, parameter_form=webfilter_form,
     condition=HostAndItemCondition(item_title=Title('Site / Webfilter service')))
 
 
 rule_spec_fortiems_system = CheckParameters(name='fortiems_system', title=Title('FortiClient EMS auto upgrade'),
-    topic=Topic.APPLICATIONS, parameter_form=system_form,
+    topic=Topic.NETWORKING, parameter_form=system_form,
     condition=HostAndItemCondition(item_title=Title('Site / System')))
 rule_spec_fortiems_license = CheckParameters(name='fortiems_license', title=Title('FortiClient EMS licenses'),
-    topic=Topic.APPLICATIONS, parameter_form=license_form,
+    topic=Topic.NETWORKING, parameter_form=license_form,
     condition=HostAndItemCondition(item_title=Title('Site / License')))
 rule_spec_fortiems_certificates = CheckParameters(name='fortiems_certificates', title=Title('FortiClient EMS certificate expiry'),
-    topic=Topic.APPLICATIONS, parameter_form=certificates_form,
+    topic=Topic.NETWORKING, parameter_form=certificates_form,
     condition=HostAndItemCondition(item_title=Title('Site / Certificates')))
 rule_spec_fortiems_idp = CheckParameters(name='fortiems_idp', title=Title('FortiClient EMS identity providers'),
-    topic=Topic.APPLICATIONS, parameter_form=idp_form,
+    topic=Topic.NETWORKING, parameter_form=idp_form,
     condition=HostAndItemCondition(item_title=Title('Site / Identity provider')))
