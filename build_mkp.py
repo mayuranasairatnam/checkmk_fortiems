@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 NAME = 'check_fortiems'
-VERSION = '1.0.1'
+VERSION = '1.0.2'
 TITLE = 'FortiClient EMS'
 DESCRIPTION = 'FortiClient EMS On-Prem Dedicated/Shared and Cloud monitoring: system, licenses, endpoints, identity providers and webfilter; On-Prem certificates.'
 DOWNLOAD_URL = ''
@@ -59,7 +59,17 @@ def entry(archive, name, data, executable=False):
 
 
 def package_files():
-    """Map archive groups and member names to their source files."""
+    """
+    Map archive groups and member names to their source files.
+
+    Input:
+        Plugin files for FAMILY and the LICENSE file under ROOT.
+
+    Output:
+        A dictionary mapping the cmk_addons_plugins archive group to a sorted
+        mapping of archive member names to source file paths.
+
+    """
     folder = ROOT / 'cmk_addons_plugins'
     files = {}
     for path in (folder / FAMILY).rglob('*'):
