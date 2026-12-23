@@ -394,6 +394,17 @@ def project(value, fields):
 def collect_record(client, tenant, keys, *, constants=False, settings_fields=None):
     """
     Collect a global/dedicated record or the site-scoped endpoint subset.
+
+    Input:
+        client: Authenticated EMS client.
+        tenant: Record receiving collected data and errors.
+        keys: Endpoint names to collect.
+        constants: Whether to collect system constants.
+        settings_fields: Optional field allowlist for server settings.
+
+    Output:
+        None. Updates the tenant record with projected API responses and collection errors.
+
     """
     for key in keys:
         path, expected = ENDPOINTS[key]
@@ -401,7 +412,7 @@ def collect_record(client, tenant, keys, *, constants=False, settings_fields=Non
             fields = settings_fields if key == 'settings' and settings_fields is not None else FIELDS[key]
             data = client.get(path, expected)
             if key == 'license' and isinstance(client, CloudClient) and isinstance(data, dict):
-                # Cloud capacity is instance-wide; vdom_seats is an On-Prem site field.
+                # Cloud capacity is instance-wide. vdom_seats is a self-hosted site field.
                 data = {**data, 'vdom_seats': data.get('seats')}
             elif key == 'license' and isinstance(data, dict) and 'vdom_seats' not in data:
                 data = {**data, 'vdom_seats': data.get('seats')}
@@ -539,8 +550,10 @@ def main(argv=None):
 
     Input:
         argv: Optional argument sequence; otherwise the process arguments.
+
     Output:
-        Exit status 0 after writing monitoring data or a collection error section.
+        Exit status 0 after writing monitoring data or a collection error section with deployment information.
+
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--address')
@@ -570,7 +583,7 @@ def main(argv=None):
         if not args.account_email or not (args.access_key_id or args.access_key_stdin):
             parser.error('--cloud requires --account-email and an access key reference or stdin')
     elif not args.address or not args.user or not (args.password_id or args.password_stdin):
-        parser.error('On-prem requires --address, --user and a password reference or stdin')
+        parser.error('Self-hosted requires --address, --user and a password reference or stdin')
     if args.tenant and not args.shared:
         parser.error('--tenant requires --shared')
     try:
@@ -590,6 +603,8 @@ def main(argv=None):
                              auth_method='cloud' if args.cloud else args.auth_method)
         except APIError as exc:
             result = {'schema': 1, 'shared': args.shared, 'errors': [str(exc)], 'tenants': {}}
+    if args.cloud:
+        result['cloud'] = True
     print('<<<fortiems:sep(0)>>>')
     print(json.dumps(result, ensure_ascii=True, allow_nan=False))
     return 0

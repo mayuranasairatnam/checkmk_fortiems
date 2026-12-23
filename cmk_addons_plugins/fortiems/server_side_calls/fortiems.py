@@ -6,7 +6,15 @@ from cmk.server_side_calls.v1 import Secret, SpecialAgentCommand, SpecialAgentCo
 
 def commands(params, host_config):
     """
-    Support nested deployment options and previously saved flat on-prem rules.
+    Support nested deployment options and previously saved flat self-hosted rules.
+
+    Input:
+        params: Saved Checkmk special-agent rule parameters.
+        host_config: Host address and name used for self-hosted EMS.
+
+    Output:
+        Yields the special-agent command with Checkmk secret references.
+
     """
     deployment = params.get('mode', ('dedicated', {}))
     if isinstance(deployment, str):

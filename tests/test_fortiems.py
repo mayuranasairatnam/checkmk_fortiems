@@ -1,5 +1,5 @@
 """
-Offline regression tests for FortiClient EMS On-Prem and Cloud monitoring.
+Offline regression tests for FortiClient EMS Self-hosted and Cloud monitoring.
 
 Checkmk API doubles validate the plugin contracts used here. A real Checkmk
 installation and an EMS appliance are still required for deployment validation.
@@ -186,10 +186,11 @@ def install_doubles():
         None.
 
     Output:
-        None. Subsequent imports resolve to the registered API doubles.
+        None. Registers Checkmk doubles including host labels for subsequent imports.
+
     """
     module = types.ModuleType('cmk.agent_based.v2')
-    for name, value in {'AgentSection': Record, 'CheckPlugin': Record, 'Metric': Metric,
+    for name, value in {'HostLabel': tuple, 'AgentSection': Record, 'CheckPlugin': Record, 'Metric': Metric,
                          'Result': Result, 'Service': Record, 'State': State, 'check_levels': levels}.items():
         setattr(module, name, value)
     sys.modules['cmk.agent_based.v2'] = module
@@ -923,12 +924,12 @@ class CollectionTests(unittest.TestCase):
     Output:
         A CollectionTests instance for the selected test.
     """
-    def test_onprem_license_capacity_fallback(self):
+    def test_self_hosted_license_capacity_fallback(self):
         """
-        Verify On-Prem license capacity prefers vdom_seats and falls back to seats.
+        Verify self-hosted license capacity prefers vdom_seats and falls back to seats.
 
         Input:
-            self: Test case instance; scenario data and mocks are defined in this test.
+            None.
 
         Output:
             None. Assertions fail if the expected behavior changes.
@@ -1389,6 +1390,32 @@ class CheckTests(unittest.TestCase):
     Output:
         A CheckTests instance for the selected test.
     """
+    def test_host_deployment_label(self):
+        """
+        Verify deployment labels for FortiCloud and self-hosted EMS agent sections.
+
+        Input:
+            None.
+
+        Output:
+            None. Checks FortiCloud and virtual deployment labels for dedicated, shared, legacy and malformed agent data.
+
+        """
+        self_hosted = section()
+        shared = section(shared=True)
+        for value, expected in (
+            (self_hosted, 'virtual'),
+            (shared, 'virtual'),
+            (dict(self_hosted, cloud=False), 'virtual'),
+            (dict(self_hosted, cloud=True), 'forticloud'),
+            (dict(self_hosted, cloud=None), None),
+            ({}, None),
+        ):
+            parsed = checks.parse_fortiems([[json.dumps(value)]])
+            with patch.dict(checks.host_labels_fortiems.__globals__, {'HostLabel': lambda key, value: (key, value)}):
+                labels = dict(checks.host_labels_fortiems(parsed))
+            self.assertEqual(labels.get('fortinet/deployment'), expected)
+
     def run_check(self, kind, data=None, params=None, shared=False, index=0):
         """
         Discover a service and execute its check against synthetic EMS data.
@@ -2212,10 +2239,10 @@ class IntegrationTests(unittest.TestCase):
 
     def test_special_agent_form_uses_public_choice_types_and_dedicated_defaults(self):
         """
-        Verify special agent choices, dedicated defaults and settings migration.
+        Verify special agent choice titles, dedicated defaults and settings migration.
 
         Input:
-            self: Test case instance; scenario data and mocks are defined in this test.
+            None.
 
         Output:
             None. Assertions fail if the expected behavior changes.
@@ -2335,6 +2362,9 @@ class IntegrationTests(unittest.TestCase):
             self.assertNotIn('tenants', elements)
             branches = {choice.name: choice.parameter_form for choice in elements['mode'].parameter_form.elements}
             self.assertEqual(set(branches), {'dedicated', 'shared', 'cloud'})
+            self.assertEqual({choice.name: choice.title for choice in elements['mode'].parameter_form.elements}, {
+                'dedicated': 'Self-hosted Dedicated', 'shared': 'Self-hosted Shared', 'cloud': 'Cloud',
+            })
             self.assertEqual(set(branches['dedicated'].elements), {'user', 'password', 'auth_method', 'site'})
             self.assertIn('tenants', branches['shared'].elements)
             dedicated = branches['dedicated'].elements
@@ -2489,12 +2519,12 @@ class IntegrationTests(unittest.TestCase):
         args = list(calls.commands({'user': 'monitor', 'password': secret}, host))[0].command_arguments
         self.assertEqual(args[args.index('--address') + 1], 'ems.example')
 
-    def test_cloud_and_nested_onprem_commands_keep_secrets_out_of_plaintext(self):
+    def test_cloud_and_nested_self_hosted_commands_keep_secrets_out_of_plaintext(self):
         """
-        Verify cloud and nested onprem commands keep secrets out of plaintext.
+        Verify cloud and nested self-hosted commands keep secrets out of plaintext.
 
         Input:
-            self: Test case instance; scenario data and mocks are defined in this test.
+            None.
 
         Output:
             None. Assertions fail if the expected behavior changes.
@@ -2900,7 +2930,7 @@ class CloudTests(unittest.TestCase):
         Verify Cloud collection skips the unavailable certificate endpoint and service.
 
         Input:
-            self: Cloud test case with mocked gateway responses.
+            None.
 
         Output:
             None. Assertions verify requests, parsed discovery and API health.
@@ -2915,9 +2945,29 @@ class CloudTests(unittest.TestCase):
         plugin = checks.check_plugin_fortiems_certificates
         self.assertEqual(list(plugin.discovery_function(parsed)), [])
         self.assertEqual(list(checks.check_api(parsed))[0].state, State.OK)
-        # On-prem retains certificate discovery, including missing-data reporting.
+        # Self-hosted retains certificate discovery, including missing-data reporting.
         parsed.pop('cloud')
         self.assertEqual(len(list(plugin.discovery_function(parsed))), 1)
+
+    def test_cloud_deployment_survives_credential_failure(self):
+        """
+        Verify that a failed Cloud credential lookup retains the configured deployment.
+
+        Input:
+            None.
+
+        Output:
+            None. Checks the agent error section and its FortiCloud deployment label.
+
+        """
+        with patch.object(agent.sys, 'stdin', io.StringIO('')), patch('sys.stdout', new_callable=io.StringIO) as output:
+            agent.main(['--cloud', '--account-email', 'account@example.test', '--access-key-stdin'])
+        payload = json.loads(output.getvalue().splitlines()[1])
+        self.assertTrue(payload['errors'])
+        self.assertIs(payload['cloud'], True)
+        with patch.dict(checks.host_labels_fortiems.__globals__, {'HostLabel': lambda key, value: (key, value)}):
+            labels = dict(checks.host_labels_fortiems(payload))
+        self.assertEqual(labels['fortinet/deployment'], 'forticloud')
 
     def test_cloud_response_shapes_produce_healthy_services_and_seat_graphs(self):
         """

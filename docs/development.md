@@ -14,7 +14,7 @@ the local import symlink is excluded.
 
 | File | Purpose |
 | --- | --- |
-| `libexec/agent_fortiems` | On-Prem and Cloud transports, login/logout, tenant collection and JSON output |
+| `libexec/agent_fortiems` | Self-hosted and Cloud transports, login/logout, tenant collection and JSON output |
 | `server_side_calls/fortiems.py` | Builds the special-agent command with host settings and secret references |
 | `rulesets/special_agent.py` | Authentication method, credentials, deployment type, login site, Shared selection and TLS settings |
 | `rulesets/check_parameters.py` | Configurable thresholds and monitoring states |
@@ -80,9 +80,9 @@ means the files are identical.
 
 ```sh
 first=$(mktemp) &&
-  cp check_fortiems-1.0.1.mkp "$first" &&
+  cp check_fortiems-1.0.3.mkp "$first" &&
   python3 -B build_mkp.py &&
-  cmp "$first" check_fortiems-1.0.1.mkp &&
+  cmp "$first" check_fortiems-1.0.3.mkp &&
   rm "$first"
 ```
 
@@ -103,7 +103,7 @@ The release job uses the automatic `GITHUB_TOKEN` with `contents: write`.
 Installable packages are published through the repository's
 [GitHub Releases](https://github.com/mayuranasairatnam/checkmk_fortiems/releases).
 
-Local builds default to `1.0.1` and produce `check_fortiems-1.0.1.mkp`.
+Local builds default to `1.0.3` and produce `check_fortiems-1.0.3.mkp`.
 To override the version for one build, run `python3 -B build_mkp.py --version 1.2.3`.
 
 ## Lint checks

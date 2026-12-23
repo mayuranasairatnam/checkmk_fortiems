@@ -1,5 +1,5 @@
 """
-FortiClient EMS on-prem and cloud datasource configuration.
+FortiClient EMS self-hosted and cloud datasource configuration.
 """
 from cmk.rulesets.v1 import Help, Title
 from cmk.rulesets.v1.form_specs import (
@@ -12,7 +12,14 @@ from cmk.rulesets.v1.rule_specs import SpecialAgent, Topic
 
 def migrate_parameters(value):
     """
-    Move old top-level on-prem credentials/site selections into their branch.
+    Move old top-level self-hosted credentials/site selections into their branch.
+
+    Input:
+        value: Previously saved or current rule parameters.
+
+    Output:
+        Rule parameters migrated to the current deployment-specific structure.
+
     """
     if not isinstance(value, dict):
         return value
@@ -46,6 +53,14 @@ def migrate_parameters(value):
 def deployment_form(*, cloud, shared):
     """
     Show only credentials and site options applicable to one deployment.
+
+    Input:
+        cloud: Whether FortiClient Cloud credentials are required.
+        shared: Whether to configure multiple sites in a self-hosted instance.
+
+    Output:
+        The Checkmk form dictionary for the selected deployment.
+
     """
     if cloud:
         elements = {
@@ -77,22 +92,29 @@ def deployment_form(*, cloud, shared):
     else:
         elements['site'] = DictElement(required=True, parameter_form=String(
             title=Title('Site'), prefill=DefaultValue('default'),
-            help_text=Help('Enter the exact lowercase site name. Use this site during on-prem login.'),
+            help_text=Help('Enter the exact lowercase site name. Use this site during self-hosted login.'),
             custom_validate=(validators.LengthInRange(min_value=1),)))
     return Dictionary(elements=elements)
 
 
 def parameter_form():
     """
-    Offer on-prem Dedicated/Shared and Cloud with conditional credentials.
+    Offer self-hosted Dedicated/Shared and Cloud with conditional credentials.
+
+    Input:
+        None.
+
+    Output:
+        The Checkmk form dictionary for the FortiClient EMS integration rule.
+
     """
     return Dictionary(migrate=migrate_parameters, elements={
         'mode': DictElement(required=True, parameter_form=CascadingSingleChoice(
             title=Title('Deployment type'), prefill=DefaultValue('dedicated'),
             elements=[
-                CascadingSingleChoiceElement(name='dedicated', title=Title('On-prem Dedicated'),
+                CascadingSingleChoiceElement(name='dedicated', title=Title('Self-hosted Dedicated'),
                     parameter_form=deployment_form(cloud=False, shared=False)),
-                CascadingSingleChoiceElement(name='shared', title=Title('On-prem Shared'),
+                CascadingSingleChoiceElement(name='shared', title=Title('Self-hosted Shared'),
                     parameter_form=deployment_form(cloud=False, shared=True)),
                 CascadingSingleChoiceElement(name='cloud', title=Title('Cloud'),
                     parameter_form=deployment_form(cloud=True, shared=False)),

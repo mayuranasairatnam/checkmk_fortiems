@@ -18,6 +18,7 @@ from ..lib import common as _common
 _EXPORTS = {
     'agent_section_fortiems': _api.agent_section_fortiems,
     'check_api': _api.check_api,
+    'host_labels_fortiems': _api.host_labels_fortiems,
     'check_certificates_data': _certificates.check_certificates_data,
     'check_endpoints_data': _endpoints.check_endpoints_data,
     'check_idp_data': _idp.check_idp_data,

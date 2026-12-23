@@ -6,19 +6,19 @@
 
 ---
 
-Author: **Mayuran Asairatnam** · Package: **check_fortiems** · Version: **1.0.2**
+Author: **Mayuran Asairatnam** · Package: **check_fortiems** · Version: **1.0.3**
 
 Monitor FortiClient EMS through a native Checkmk special agent; no agent is
-required on EMS. On-Prem supports RADIUS or Local login in Dedicated and Shared
-mode. Cloud uses a FortiCloud account email and Access Key.
+required on EMS. Self-hosted EMS supports RADIUS or Local login in Dedicated and Shared
+mode, whether hosted locally, in Azure or in AWS. Cloud uses a FortiCloud account email and Access Key.
 
 ## Monitoring scope
 
-Monitor endpoint versions, license usage, identity providers and webfilter synchronization. On-Prem deployments also report certificate expiry. Shared deployments support multiple customer sites.
+Monitor endpoint versions, license usage, identity providers and webfilter synchronization. Self-hosted deployments also report certificate expiry. Shared deployments support multiple customer sites.
 
 ## Authentication methods
 
-| Service / function | On-Prem RADIUS (default) | On-Prem Local | Cloud Access Key |
+| Service / function | Self-hosted RADIUS (default) | Self-hosted Local | Cloud Access Key |
 | --- | --- | --- | --- |
 | Credentials | Username and password | Username and password | Account email and Access Key |
 | FortiClient EMS API | Yes | Yes | Yes |
@@ -41,7 +41,7 @@ Monitor endpoint versions, license usage, identity providers and webfilter synch
 | Deployment / scope | Dedicated (default) or Shared | Dedicated or Shared | Access Key's EMS instance; no sites |
 | Session | Cookies and CSRF; no server logout | Cookies and CSRF; no server logout | Session ID; explicit logout |
 
-Both On-Prem methods collect the same services. Shared adds site prefixes and
+Both self-hosted authentication methods collect the same services. Shared adds site prefixes and
 collects system identity, auto upgrade and certificates once in Global; other
 services remain per site. Availability depends on API permissions and returned
 fields. See [authentication](docs/authentication.md) and [monitoring](docs/monitoring.md).
@@ -71,7 +71,7 @@ For Shared deployments, verify that each selected site returns its own data.
 
 | Component | Tested versions |
 | --- | --- |
-| FortiClient EMS On-Prem — Dedicated and Shared | 7.4.7, 7.4.8, 7.4.9 |
+| FortiClient EMS Self-hosted — Dedicated and Shared | 7.4.7, 7.4.8, 7.4.9 |
 | FortiClient EMS Cloud | 7.4.7 |
 | Checkmk | 2.4, 2.5 |
 

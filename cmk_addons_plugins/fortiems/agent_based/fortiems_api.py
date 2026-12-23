@@ -4,9 +4,10 @@ FortiClient EMS: JSON section parser and global/tenant collection health.
 All checks consume the shared fortiems agent section and preserve existing
 service names, ruleset identifiers and performance metric names.
 """
+import re
 import json
 
-from cmk.agent_based.v2 import AgentSection, CheckPlugin, Result, Service, State
+from cmk.agent_based.v2 import AgentSection, HostLabel, CheckPlugin, Result, Service, State
 
 from ..lib.common import checking, discovery
 
@@ -17,8 +18,9 @@ def parse_fortiems(string_table):
 
     Input:
         string_table: Rows from the fortiems JSON section.
+
     Output:
-        A section dictionary, including an explicit error for malformed input.
+        A section dictionary, including an explicit error and unknown deployment for malformed input.
     """
     try:
         data = json.loads(''.join(row[0] for row in string_table if row))
@@ -36,10 +38,42 @@ def parse_fortiems(string_table):
             return data
     except (ValueError, TypeError, IndexError):
         pass
-    return {'schema': 1, 'shared': False, 'errors': ['Invalid FortiEMS agent data'], 'tenants': {}}
+    return {'schema': 1, 'shared': False, 'cloud': None, 'errors': ['Invalid FortiEMS agent data'], 'tenants': {}}
 
 
-agent_section_fortiems = AgentSection(name='fortiems', parse_function=parse_fortiems)
+def host_labels_fortiems(section):
+    """
+    Identify FortiEMS hosts using their configured deployment and available system data.
+
+    Input:
+        section: Parsed fortiems agent section.
+
+    Output:
+        Yields device labels, the FortiCloud or virtual deployment label, and available version labels without build information.
+
+    """
+    yield HostLabel("cmk/vendor", "fortinet")
+    yield HostLabel("fortinet/product", "fortiems")
+    cloud = section.get("cloud", False)
+    if isinstance(cloud, bool):
+        yield HostLabel("fortinet/deployment", "forticloud" if cloud else "virtual")
+    versions = set()
+    for record in [section.get("global", {}), *section.get("tenants", {}).values()]:
+        data = record.get("data", {})
+        system = (data.get("consts") or {}).get("System") or {}
+        value = system.get("VERSION_FULL") or system.get("VERSION") or (data.get("info") or {}).get("version")
+        if isinstance(value, str):
+            match = re.match(r"[vV]?(\d+(?:\.\d+){1,2})", value.strip())
+            if match:
+                versions.add(match.group(1))
+    if len(versions) == 1:
+        yield HostLabel("fortinet/version", versions.pop())
+
+
+agent_section_fortiems = AgentSection(
+    name='fortiems', parse_function=parse_fortiems,
+    host_label_function=host_labels_fortiems,
+)
 
 
 def discover_api(section):

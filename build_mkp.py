@@ -13,9 +13,9 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 NAME = 'check_fortiems'
-VERSION = '1.0.2'
+VERSION = '1.0.3'
 TITLE = 'FortiClient EMS'
-DESCRIPTION = 'FortiClient EMS On-Prem Dedicated/Shared and Cloud monitoring: system, licenses, endpoints, identity providers and webfilter; On-Prem certificates.'
+DESCRIPTION = 'FortiClient EMS Self-hosted Dedicated/Shared and Cloud monitoring: system, licenses, endpoints, identity providers and webfilter; Self-hosted certificates.'
 DOWNLOAD_URL = ''
 FAMILY = 'fortiems'
 EXECUTABLE = 'fortiems/libexec/agent_fortiems'

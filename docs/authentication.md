@@ -23,7 +23,7 @@ Cloud uses the FortiCloud account email and Access Key. See the [authentication 
 
 ## Connection and authentication
 
-On-Prem connects to the EMS host over HTTPS (default port 443). Cloud uses
+For self-hosted EMS, the agent connects to the EMS host over HTTPS (default port 443). Cloud uses
 the fixed FortiCloud gateway. The default request timeout is 30 seconds.
 
 In Dedicated mode, both methods send the following body (placeholder credentials):
@@ -38,7 +38,7 @@ In Dedicated mode, both methods send the following body (placeholder credentials
 
 Shared mode omits the `site` key at login. After login, it discovers customer sites and switches to each site.
 
-The selected method applies to both On-Prem Dedicated and On-Prem Shared deployments. Existing
+The selected method applies to both Self-hosted Dedicated and Self-hosted Shared deployments. Existing
 rules retain RADIUS authentication. The agent uses only the selected method and
 does not retry another method when login fails. A standalone diagnostic confirmed
 Local login, site discovery and the switch to `customera` against the maintainer's EMS;
@@ -58,7 +58,7 @@ discovery uses `ems-call-type: 1`.
 
 A failed login stops collection and appears in the API service. Existing
 services without data become UNKNOWN. The local HTTP session is always closed
-in `finally`. On-Prem server-side logout is not implemented because no logout
+in `finally`. Self-hosted server-side logout is not implemented because no logout
 endpoint was provided; EMS controls that session timeout. Cloud logout is explicit.
 
 Configure your **account email** and **Access Key** in the Checkmk **FortiClient
@@ -129,12 +129,12 @@ Cloud does not support tenants. The agent queries the EMS instance associated
 with the Access Key directly, without site discovery, site selection or session
 switching. The Cloud rule only asks for account email and Access Key.
 Certificate scanning is disabled for Cloud: the certificate endpoint is not queried
-and no Certificates service is discovered. On-Prem retains certificate monitoring.
-No on-prem password, CSRF cookie or IP address is used for Cloud authentication.
+and no Certificates service is discovered. Self-hosted EMS retains certificate monitoring.
+No self-hosted password, CSRF cookie or IP address is used for Cloud authentication.
 Access Keys and session IDs are not exported in the agent section.
 
 Cloud uses instance-wide license capacity from `license.data.seats`, together with
-`used` for consumption and utilization graphs. On-Prem continues to use
+`used` for consumption and utilization graphs. Self-hosted EMS continues to use
 `vdom_seats` for site capacity.
 
 Cloud discovers System Serial Number, System Version and System Package Region.
@@ -143,7 +143,7 @@ responses do not expose those fields. Cloud requests `/api/v1/system/consts/get`
 with both `system_update_time` and `vdom_update_time` set to the initial
 synchronization baseline `1970-01-01T00:00:00`, since Cloud system information
 has no `system_time`. Requests without these parameters returned HTTP 500
-during live testing. On-Prem continues to use its system timestamps. The gateway request
+during live testing. Self-hosted EMS continues to use its system timestamps. The gateway request
 using this initial baseline has been confirmed live: **System Version** reports
 `7.4.7.2194` and the API service is OK. A failed version query remains an API error.
 Endpoint services show installed FortiClient versions and their counts in each OS summary, with a graph for the total endpoint count.
@@ -159,15 +159,15 @@ The paths below are relative to EMS. Cloud sends supported paths through the
 `/fct/api/public/v1/ems_api` gateway prefix. Cloud login/logout use the separate
 endpoints documented above.
 
-| Method | EMS API path | Purpose | On-Prem Dedicated | On-Prem Shared | Cloud |
+| Method | EMS API path | Purpose | Self-hosted Dedicated | Self-hosted Shared | Cloud |
 | --- | --- | --- | --- | --- | --- |
 | POST | `/api/v1/auth/radius` | RADIUS login | Yes | Yes | No |
 | POST | `/api/v1/auth/signin` | Local login | Yes | Yes | No |
 | GET | `/api/v1/sites/index` | Site discovery | No | Yes | No |
 | POST | `/api/v1/session/update` | Site/Global switch | No | Yes | No |
 | GET | `/api/v1/system/info?is_basic=true` | System data; Cloud returns account metadata | Yes | Global | Yes |
-| GET | `/api/v1/system/consts/get` | EMS server version; On-Prem uses system timestamps; Cloud uses an initial sync baseline | Yes | Global | Yes |
-| GET | `/api/v1/settings/server/get` | Package region; On-Prem also provides auto-upgrade settings | Yes | Global and per site | Yes |
+| GET | `/api/v1/system/consts/get` | EMS server version; self-hosted EMS uses system timestamps; Cloud uses an initial sync baseline | Yes | Global | Yes |
+| GET | `/api/v1/settings/server/get` | Package region; self-hosted EMS also provides auto-upgrade settings | Yes | Global and per site | Yes |
 | GET | `/api/v1/license/get` | License seats, usage, periods and serial number | Yes | Global and per site | Yes |
 | GET | `/api/v1/server_certificates/index` | Assigned certificate expiry | Yes | Global | No |
 | GET | `/api/v1/idps/index` | IDP, connector and synchronization status | Yes | Per site | Yes |
@@ -206,8 +206,8 @@ Reads and site switches retry transient connection failures, timeouts and HTTP
 429/502/503/504 up to twice (three attempts total), with waits of 0.5 and 1 second. Login POSTs,
 TLS errors and HTTP 401/403 are not retried.
 
-The timeout applies per request. An On-Prem Dedicated run makes **10 + P requests**,
-where P is the number of unique webfilter profile IDs. An On-Prem Shared run makes
+The timeout applies per request. A Self-hosted Dedicated run makes **10 + P requests**,
+where P is the number of unique webfilter profile IDs. A Self-hosted Shared run makes
 **8 + 7 × number of monitored sites + total profile requests** when
 collection succeeds. Requests run sequentially. Configure Checkmk's data source time limit
 to accommodate the tenant count and request timeout. Local authentication adds

@@ -4,16 +4,19 @@
 
 ## Deployment and feature support
 
-Select **On-Prem Dedicated**, **On-Prem Shared** or **Cloud** in the
+Select **Self-hosted Dedicated**, **Self-hosted Shared** or **Cloud** in the
 **FortiClient EMS** rule. The tables describe the features implemented by this
 plugin. API permissions and the fields returned by the EMS instance still
 determine whether an individual check can report a measurement.
 
-**On-Prem Shared** means a multi-tenant EMS deployment: one EMS server manages
+**Self-hosted Shared** means a multi-tenant EMS deployment: one EMS server manages
 multiple tenant sites. The plugin monitors the selected sites separately and
 also collects instance-wide data in the Global context.
 
-| Configuration | On-Prem Dedicated | On-Prem Shared | Cloud |
+Self-hosted EMS can run in a local data centre or a customer-managed cloud
+environment, such as Azure or AWS.
+
+| Configuration | Self-hosted Dedicated | Self-hosted Shared | Cloud |
 | --- | --- | --- | --- |
 | Authentication | Local or RADIUS login | Local or RADIUS login | FortiCloud account email and Access Key |
 | Destination | Checkmk host address and configured HTTPS port | Checkmk host address and configured HTTPS port | Fixed `forticlient.forticloud.com` gateway |
@@ -22,8 +25,9 @@ also collects instance-wide data in the Global context.
 | Site discovery and switching | No | Yes, sequentially | No |
 | Service naming | `FortiClient EMS …` | `FortiClient EMS ["site"] …` and `["global"] …` | `FortiClient EMS …` |
 | Session | Cookies and CSRF token | Cookies and CSRF token | Session ID from Access Key login; explicit logout |
+| `fortinet/deployment` host label | `virtual` | `virtual` | `forticloud` |
 
-| Monitoring feature | On-Prem Dedicated | On-Prem Shared | Cloud |
+| Monitoring feature | Self-hosted Dedicated | Self-hosted Shared | Cloud |
 | --- | --- | --- | --- |
 | API collection health | Yes | Host, Global and each selected site | Yes |
 | System Hostname | Yes | Global only | Not collected |
@@ -50,7 +54,7 @@ Cloud reads the **EMS server version** from `System.VERSION_FULL` in the
 constants response, falling back to `System.VERSION`. Installed **FortiClient
 endpoint versions** and their counts appear in the Windows or macOS endpoint service summary. Only the total endpoint count is graphed.
 
-For On-Prem Shared, hostname, serial number, EMS version, auto upgrade and
+For Self-hosted Shared, hostname, serial number, EMS version, auto upgrade and
 certificates are collected once in the Global context. Package region,
 licenses, endpoints, identity providers and webfilter remain scoped to each
 selected site. All services stay on the configured EMS host; the plugin does
@@ -177,11 +181,11 @@ product maps the following fields (`ztna`, `epp` or `sase`):
 | API field / calculation | Metric | Meaning |
 | --- | --- | --- |
 | `data.used.<type>` | `ems_license_used` | Used seats |
-| On-Prem: `data.vdom_seats.<type>` (falls back to `data.seats.<type>` if absent); Cloud: `data.seats.<type>` | `ems_license_max` | Assigned seats |
+| Self-hosted: `data.vdom_seats.<type>` (falls back to `data.seats.<type>` if absent); Cloud: `data.seats.<type>` | `ems_license_max` | Assigned seats |
 | `used / maximum * 100` | `ems_license_utilization` | License utilization |
 | Applicable expiry date minus current UTC date | `ems_remaining_days` | Remaining license lifetime |
 
-For On-Prem Shared, the agent queries the license endpoint after switching to
+For Self-hosted Shared, the agent queries the license endpoint after switching to
 each selected site. It uses that response's `vdom_seats`, or `seats` when
 `vdom_seats` is absent. The fallback assumes `seats` represents the site's
 capacity; if EMS returns instance-wide capacity instead, the service will show
@@ -208,7 +212,7 @@ The license seat graph shows **Assigned seats** (`ems_license_max`, green) and
 **Used seats** (`ems_license_used`, blue) together, including zero values such as
 2 assigned / 0 used. Its range includes the zero baseline and expands as needed.
 
-Certificate monitoring applies to On-Prem Dedicated and On-Prem Shared only.
+Certificate monitoring applies to Self-hosted Dedicated and Self-hosted Shared only.
 Only certificates with a non-empty `assigned_to` value are monitored. The
 earliest expiry among assigned certificates determines the remaining-days
 metric. No assigned certificates or invalid expiry dates produce UNKNOWN.
