@@ -2400,13 +2400,14 @@ class IntegrationTests(unittest.TestCase):
 
     def test_graphs_reference_defined_namespaced_metrics(self):
         """
-        Verify graphs reference defined namespaced metrics.
+        Load Perf-O-Meters and verify that graphs reference namespaced metrics.
 
         Input:
-            self: Test case instance; scenario data and mocks are defined in this test.
+            None.
 
         Output:
-            None. Assertions fail if the expected behavior changes.
+            None. Checks graph definitions against the metric catalog.
+
         """
         class Graphic:
             """
@@ -2441,7 +2442,7 @@ class IntegrationTests(unittest.TestCase):
         graphs = types.ModuleType('cmk.graphing.v1.graphs')
         graphs.Graph = graphs.MinimalRange = Graphic
         with patch.dict(sys.modules, {'cmk.graphing.v1': base, 'cmk.graphing.v1.metrics': metrics,
-                                     'cmk.graphing.v1.graphs': graphs}):
+                                     'cmk.graphing.v1.graphs': graphs, 'cmk.graphing.v1.perfometers': Mock()}):
             source = load('ems_graph_test', FAMILY / 'graphing/fortiems.py')
         self.assertEqual(source.graph_fortiems_license.simple_lines,
                          ['ems_license_max', 'ems_license_used'])

@@ -6,17 +6,18 @@
 
 ---
 
-Author: **Mayuran Asairatnam** · Package: **check_fortiems** · Version: **1.0.3**
+Author: **Mayuran Asairatnam** · Package: **check_fortiems** · Version: **1.0.4**
 
-Monitor FortiClient EMS through a native Checkmk special agent; no agent is
-required on EMS. Self-hosted EMS supports RADIUS or Local login in Dedicated and Shared
-mode, whether hosted locally, in Azure or in AWS. Cloud uses a FortiCloud account email and Access Key.
+Monitor FortiClient EMS with a native Checkmk special agent.
+The agent runs on the Checkmk server and queries the FortiClient EMS API over HTTPS.
 
 ## Monitoring scope
 
 Monitor endpoint versions, license usage, identity providers and webfilter synchronization. Self-hosted deployments also report certificate expiry. Shared deployments support multiple customer sites.
 
 ## Authentication methods
+
+Self-hosted EMS supports Dedicated and Shared modes on premises, in Azure and on AWS. For EMS Cloud, use your FortiCloud account email and Access Key.
 
 | Service / function | Self-hosted RADIUS (default) | Self-hosted Local | Cloud Access Key |
 | --- | --- | --- | --- |

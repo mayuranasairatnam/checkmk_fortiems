@@ -60,6 +60,10 @@ licenses, endpoints, identity providers and webfilter remain scoped to each
 selected site. All services stay on the configured EMS host; the plugin does
 not create customer hosts.
 
+## Host labels
+
+Discovery sets `cmk/vendor=fortinet` and `fortinet/product=fortiems`. The deployment label is `fortinet/deployment=virtual` for self-hosted EMS and `fortinet/deployment=forticloud` for EMS Cloud. Discovery adds `fortinet/version` when it identifies a single version.
+
 ## Monitoring scope and services
 
 The following table lists the service names and metrics. Availability and scope
@@ -245,6 +249,12 @@ License graphs compare used and assigned seats and show utilization and
 remaining lifetime. Endpoint and IDP graphs show counts, synchronization
 progress and age. Webfilter graphs track profiles, imports and entries.
 The automatic upgrade graph uses 1 for enabled and 0 for disabled.
+
+## Perf-O-Meters
+
+Service views include Perf-O-Meters for license utilization, remaining lifetime, endpoint and identity provider counts, sync progress and age, and web filter counts.
+Checkmk selects a matching display from the metrics reported by each service.
+The focus range controls the scale and does not change alert thresholds.
 
 ## Troubleshooting
 

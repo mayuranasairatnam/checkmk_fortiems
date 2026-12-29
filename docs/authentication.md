@@ -180,7 +180,7 @@ API data must use the expected JSON envelope and data container type. Explicit
 API failures, invalid JSON and missing data containers are rejected. Missing or
 invalid individual measurements produce UNKNOWN in the affected checks.
 
-## Error handling and password protection
+## Error handling and credential protection
 
 - Configure credentials in the **FortiClient EMS** rule. Checkmk supplies
   the password or Access Key through a secret reference; credentials are not embedded in files.

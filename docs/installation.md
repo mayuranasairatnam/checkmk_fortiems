@@ -1,6 +1,6 @@
 # Installation and configuration
 
-[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md) · [Development](development.md)
+[← README](../README.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md) · [Development](development.md)
 
 ## Requirements
 

@@ -1,6 +1,6 @@
 # Development, tests and releases
 
-[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md) · [Development](development.md)
+[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md)
 
 ## Source layout, tests and reproducible package build
 
@@ -80,11 +80,18 @@ means the files are identical.
 
 ```sh
 first=$(mktemp) &&
-  cp check_fortiems-1.0.3.mkp "$first" &&
+  cp check_fortiems-1.0.4.mkp "$first" &&
   python3 -B build_mkp.py &&
-  cmp "$first" check_fortiems-1.0.3.mkp &&
+  cmp "$first" check_fortiems-1.0.4.mkp &&
   rm "$first"
 ```
+
+## Check the installed package
+
+As the Checkmk site user, replace `HOST` with the configured host name.
+Use `cmk -D HOST` to check the data source and `cmk -d HOST` to inspect the agent output.
+After service discovery, run `cmk -nv HOST` and compare the results with the
+[monitoring guide](monitoring.md). Keep the agent output private.
 
 ## CI and releases
 
@@ -103,7 +110,7 @@ The release job uses the automatic `GITHUB_TOKEN` with `contents: write`.
 Installable packages are published through the repository's
 [GitHub Releases](https://github.com/mayuranasairatnam/checkmk_fortiems/releases).
 
-Local builds default to `1.0.3` and produce `check_fortiems-1.0.3.mkp`.
+Local builds default to `1.0.4` and produce `check_fortiems-1.0.4.mkp`.
 To override the version for one build, run `python3 -B build_mkp.py --version 1.2.3`.
 
 ## Lint checks

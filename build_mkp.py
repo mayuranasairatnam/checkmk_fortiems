@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 NAME = 'check_fortiems'
-VERSION = '1.0.3'
+VERSION = '1.0.4'
 TITLE = 'FortiClient EMS'
 DESCRIPTION = 'FortiClient EMS Self-hosted Dedicated/Shared and Cloud monitoring: system, licenses, endpoints, identity providers and webfilter; Self-hosted certificates.'
 DOWNLOAD_URL = ''

@@ -77,5 +77,5 @@ jobs:
             gh release upload "$tag" "$package" --clobber
           else
             gh release create "$tag" "$package" \
-              --target "$GITHUB_SHA" --title "$tag" --generate-notes
+              --target "$GITHUB_SHA" --title "$tag" --notes ""
           fi
